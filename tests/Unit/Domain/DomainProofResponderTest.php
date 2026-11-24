@@ -10,6 +10,8 @@ use Axitrace\PrestaShop\Config\SecretKeyVault;
 use Axitrace\PrestaShop\Config\ShopScope;
 use Axitrace\PrestaShop\Domain\DomainProofResponder;
 use Axitrace\PrestaShop\Domain\ShopHosts;
+use Axitrace\PrestaShop\Relay\Core\RelayCredentials;
+use Axitrace\PrestaShop\Relay\RelaySettings;
 use Axitrace\PrestaShop\Tests\Unit\Support\FakeCipher;
 use Axitrace\PrestaShop\Tests\Unit\Support\FixedClock;
 use Axitrace\PrestaShop\Tests\Unit\Support\InMemoryConfigurationStore;
@@ -27,12 +29,14 @@ final class DomainProofResponderTest extends TestCase
     private InMemoryConfigurationStore $store;
     private SecretKeyVault $vault;
     private DomainProofResponder $responder;
+    private RelaySettings $relay;
 
     protected function setUp(): void
     {
         $this->store = new InMemoryConfigurationStore();
         $this->vault = new SecretKeyVault($this->store, new FakeCipher(), new FailureRecorder($this->store, new SpyLogger(), new FixedClock()));
-        $this->responder = new DomainProofResponder(new ModuleConfig($this->store), $this->vault);
+        $this->relay = new RelaySettings($this->store, new ModuleConfig($this->store), $this->vault);
+        $this->responder = new DomainProofResponder(new ModuleConfig($this->store), $this->vault, $this->relay);
     }
 
     /**
@@ -103,6 +107,33 @@ final class DomainProofResponderTest extends TestCase
         self::assertSame(['axitrace_domain_proof', 'public_key', 'nonce', 'platform', 'signature'], array_keys($body));
         // The same HMAC the AxiTrace server computes (StoreDomainProofFetcher::signature()).
         self::assertSame(hash_hmac('sha256', self::NONCE . '|shop.example|' . self::PK_1, self::SK_1), $body['signature'], 'the request host, normalized, as it is a claimed host');
+    }
+
+    public function testASignedProofServesTheRelayKeyFingerprintNeverTheKey(): void
+    {
+        $this->store->set(ModuleConfig::PUBLIC_KEY, self::PK_1, 1, 1);
+        $this->vault->store(self::SK_1, ShopScope::shop(1, 1));
+        $relay = RelayCredentials::generate(str_repeat("\x07", 32), "\x00\x00\x00\x01");
+        $this->relay->save($relay);
+
+        $answer = $this->responder->answer(self::NONCE, new ShopHosts(1, 1, ['shop.example']), 'shop.example');
+
+        $body = json_decode($answer['body'], true);
+        self::assertIsArray($body);
+        self::assertSame(['axitrace_domain_proof', 'public_key', 'nonce', 'platform', 'signature', 'relay_key_fp'], array_keys($body));
+        self::assertSame(hash('sha256', $relay->key), $body['relay_key_fp']);
+        self::assertStringNotContainsString($relay->key, $answer['body']);
+    }
+
+    public function testAnUnsignedProofNeverServesTheRelayFingerprint(): void
+    {
+        $this->store->set(ModuleConfig::PUBLIC_KEY, self::PK_1, 1, 1);
+        $this->relay->save(RelayCredentials::generate(str_repeat("\x07", 32), "\x00\x00\x00\x01"));
+
+        $body = json_decode($this->responder->answer(self::NONCE, new ShopHosts(1, 1, ['shop.example']), 'shop.example')['body'], true);
+
+        self::assertIsArray($body);
+        self::assertArrayNotHasKey('relay_key_fp', $body);
     }
 
     public function testAForeignRequestHostIsNeverSigned(): void

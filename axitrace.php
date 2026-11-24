@@ -27,6 +27,7 @@ use Axitrace\PrestaShop\Hook\Order\PlacedOrder;
 use Axitrace\PrestaShop\Hook\Order\StatusChange;
 use Axitrace\PrestaShop\Install\VersionGuard;
 use Axitrace\PrestaShop\ModuleServices;
+use Axitrace\PrestaShop\Relay\RelayRequestReader;
 
 class Axitrace extends Module
 {
@@ -82,6 +83,7 @@ class Axitrace extends Module
         try {
             $this->services()->schemaInstaller()->install();
             $this->services()->configInstaller()->install();
+            $this->services()->relayEntry(ShopScope::context())->provision();
         } catch (\Throwable $e) {
             return $this->failInstallStep('install', $e);
         }
@@ -303,6 +305,7 @@ class Axitrace extends Module
                 $phpSelf,
                 (string) $this->version,
                 $this->statusUrl(),
+                $this->shopBaseUrl(),
             );
             if ($json === '') {
                 return '';
@@ -323,6 +326,35 @@ class Axitrace extends Module
             return $html;
         } catch (\Throwable $e) {
             return $this->storefrontFailure('displayHeader', $e);
+        }
+    }
+
+    /**
+     * The shop-domain relay (Relay\RelayEntry): runs on every request after routing, before any
+     * controller exists. Makes sure relay credentials exist (first request after an upgrade), then a
+     * storefront request to the shop's base URL with the relay parameter is answered and ends here.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function hookActionDispatcherBefore(array $params): void
+    {
+        try {
+            $relay = $this->services()->relayEntry(ShopScope::context());
+            $relay->provision();
+            if ((int) ($params['controller_type'] ?? 0) !== Dispatcher::FC_FRONT) {
+                return;
+            }
+            $shop = $this->context->shop;
+            $relay->intercept(
+                $_GET,
+                $_SERVER,
+                $_COOKIE,
+                static fn (): string => RelayRequestReader::readInput(),
+                $shop instanceof Shop ? (string) $shop->physical_uri . (string) $shop->virtual_uri : '/',
+                (bool) Tools::usingSecureMode(),
+            );
+        } catch (\Throwable $e) {
+            $this->storefrontFailure('actionDispatcherBefore', $e);
         }
     }
 
@@ -633,6 +665,14 @@ class Axitrace extends Module
         }
 
         return (string) $link->getModuleLink((string) $this->name, 'status');
+    }
+
+    /** The shop's base URL (scheme, domain and base URI), the origin of the shop-domain relay. */
+    private function shopBaseUrl(): string
+    {
+        $shop = $this->context->shop;
+
+        return $shop instanceof Shop ? rtrim((string) $shop->getBaseURL(true), '/') : '';
     }
 
     /** The optional cron URL of the default shop (the queue is drained for every shop). */

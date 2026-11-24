@@ -17,6 +17,7 @@ use Axitrace\PrestaShop\Adapter\StoreHostsReaderInterface;
 use Axitrace\PrestaShop\Config\FailureRecorder;
 use Axitrace\PrestaShop\Config\ModuleConfig;
 use Axitrace\PrestaShop\Config\SecretKeyVault;
+use Axitrace\PrestaShop\Relay\RelaySettings;
 
 /**
  * Asks AxiTrace to verify the storefront hosts of every shop, so their browser events are accepted
@@ -33,6 +34,9 @@ use Axitrace\PrestaShop\Config\SecretKeyVault;
  *
  * Runs when the settings are saved, from "Verify store domain", at install and once a day
  * ({@see StoreDomainClaimTrigger}). Never throws: a failure is stored, logged and shown.
+ *
+ * A claim made with the secret key also carries the shop-domain relay key (`relay_key`,
+ * {@see RelaySettings}); AxiTrace keeps it pending until the proof serves its fingerprint.
  */
 final class StoreDomainClaimer
 {
@@ -56,6 +60,7 @@ final class StoreDomainClaimer
         private readonly FailureRecorder $failures,
         private readonly ClockInterface $clock,
         private readonly string $moduleVersion,
+        private readonly RelaySettings $relay,
     ) {
     }
 
@@ -190,14 +195,16 @@ final class StoreDomainClaimer
             'Accept' => 'application/json',
             'User-Agent' => 'AxiTrace-PrestaShop/' . $this->moduleVersion,
         ];
+        $payload = ['public_key' => $publicKey, 'platform' => DomainProofResponder::PLATFORM, 'hosts' => $hosts];
         if ($secretKey !== '') {
             $headers['Authorization'] = 'Basic ' . base64_encode($secretKey . ':');
+            $credentials = $this->relay->load();
+            if ($credentials !== null) {
+                $payload['relay_key'] = $credentials->key;
+            }
         }
 
-        $body = json_encode(
-            ['public_key' => $publicKey, 'platform' => DomainProofResponder::PLATFORM, 'hosts' => $hosts],
-            \JSON_UNESCAPED_SLASHES | \JSON_THROW_ON_ERROR,
-        );
+        $body = json_encode($payload, \JSON_UNESCAPED_SLASHES | \JSON_THROW_ON_ERROR);
 
         try {
             $response = $this->transport->post($this->claimUrl(), $headers, $body, self::CONNECT_TIMEOUT_SECONDS, self::TOTAL_TIMEOUT_SECONDS);

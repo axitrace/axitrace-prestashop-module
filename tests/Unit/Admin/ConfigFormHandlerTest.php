@@ -25,6 +25,7 @@ use Axitrace\PrestaShop\Tests\Unit\Support\SpyLogger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Axitrace\PrestaShop\Retry\FailedEventQueue;
 use Axitrace\PrestaShop\Tests\Unit\Support\InMemoryModuleDb;
+use Axitrace\PrestaShop\Relay\RelaySettings;
 use PHPUnit\Framework\TestCase;
 
 final class ConfigFormHandlerTest extends TestCase
@@ -63,6 +64,7 @@ final class ConfigFormHandlerTest extends TestCase
             new FailureRecorder($this->store, new SpyLogger(), new FixedClock()),
             new FixedClock(),
             '1.1.0',
+            new RelaySettings($this->store, new ModuleConfig($this->store), $this->vault),
         );
         $this->handler = new ConfigFormHandler($this->store, new ModuleConfig($this->store), $this->vault, $this->translator, new FailedEventQueue($this->db, $this->store), new FixedClock(), $claimer);
     }

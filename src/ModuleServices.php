@@ -10,6 +10,7 @@ if (!defined('_PS_VERSION_')) {
 
 use Axitrace\PrestaShop\Adapter\DnsHostResolver;
 use Axitrace\PrestaShop\Adapter\HttpTransport;
+use Axitrace\PrestaShop\Adapter\HttpTransportRelayClient;
 use Axitrace\PrestaShop\Adapter\ModuleTranslator;
 use Axitrace\PrestaShop\Adapter\NativeSecureRandom;
 use Axitrace\PrestaShop\Adapter\PhpEncryptionCipher;
@@ -18,6 +19,7 @@ use Axitrace\PrestaShop\Adapter\PrestaShopCustomerRecordsLocator;
 use Axitrace\PrestaShop\Adapter\PrestaShopDbGateway;
 use Axitrace\PrestaShop\Adapter\PrestaShopLoggerAdapter;
 use Axitrace\PrestaShop\Adapter\PrestaShopOrderReader;
+use Axitrace\PrestaShop\Adapter\PrestaShopRelayEmitter;
 use Axitrace\PrestaShop\Adapter\PrestaShopRefundReader;
 use Axitrace\PrestaShop\Adapter\PrestaShopRequestContext;
 use Axitrace\PrestaShop\Adapter\PrestaShopShopGroupResolver;
@@ -36,6 +38,7 @@ use Axitrace\PrestaShop\Config\EndpointResolver;
 use Axitrace\PrestaShop\Config\FailureRecorder;
 use Axitrace\PrestaShop\Config\ModuleConfig;
 use Axitrace\PrestaShop\Config\SecretKeyVault;
+use Axitrace\PrestaShop\Config\ShopScope;
 use Axitrace\PrestaShop\Consent\ConsentGate;
 use Axitrace\PrestaShop\Domain\DomainProofResponder;
 use Axitrace\PrestaShop\Domain\ShopHosts;
@@ -65,6 +68,9 @@ use Axitrace\PrestaShop\Purchase\PurchaseEligibility;
 use Axitrace\PrestaShop\Purchase\PurchaseLedger;
 use Axitrace\PrestaShop\Purchase\PurchaseSender;
 use Axitrace\PrestaShop\Refund\RefundLedger;
+use Axitrace\PrestaShop\Relay\PrestaShopRelayAdapter;
+use Axitrace\PrestaShop\Relay\RelayEntry;
+use Axitrace\PrestaShop\Relay\RelaySettings;
 use Axitrace\PrestaShop\Refund\RefundSender;
 use Axitrace\PrestaShop\Retry\CronResponder;
 use Axitrace\PrestaShop\Retry\FailedEventQueue;
@@ -128,6 +134,7 @@ final class ModuleServices
             $this->failureRecorder(),
             new SystemClock(),
             (string) $this->module->version,
+            $this->relaySettings(),
         );
     }
 
@@ -138,7 +145,31 @@ final class ModuleServices
 
     public function domainProofResponder(): DomainProofResponder
     {
-        return new DomainProofResponder($this->config(), $this->secretKeyVault());
+        return new DomainProofResponder($this->config(), $this->secretKeyVault(), $this->relaySettings());
+    }
+
+    public function relaySettings(): RelaySettings
+    {
+        return new RelaySettings($this->store(), $this->config(), $this->secretKeyVault());
+    }
+
+    /** The shop-domain relay for the shop the request was routed to. */
+    public function relayEntry(ShopScope $scope): RelayEntry
+    {
+        $adapter = new PrestaShopRelayAdapter(
+            $this->relaySettings(),
+            $this->config(),
+            $this->endpointResolver(),
+            new HttpTransportRelayClient(),
+            $this->store(),
+            new NativeSecureRandom(),
+            new SystemClock(),
+            new PrestaShopLoggerAdapter(),
+            new PrestaShopRelayEmitter(),
+            $scope,
+        );
+
+        return new RelayEntry($this->relaySettings(), $adapter, $this->storeDomainClaimTrigger());
     }
 
     /** The shop a storefront request was routed to, with its claimed hosts. */
@@ -208,7 +239,7 @@ final class ModuleServices
 
     public function headerRenderer(): HeaderRenderer
     {
-        return new HeaderRenderer($this->config(), $this->endpointResolver(), $this->exclusion());
+        return new HeaderRenderer($this->config(), $this->endpointResolver(), $this->exclusion(), $this->relaySettings(), PrestaShopRelayAdapter::isLibraryBundled());
     }
 
     public function pageContextRenderer(): PageContextRenderer

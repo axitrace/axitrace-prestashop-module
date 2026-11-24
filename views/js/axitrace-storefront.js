@@ -52,6 +52,7 @@
     // (src/Consent/ConsentGate.php); tests/fixtures/sdk_deny_values.txt pins all three.
     var DENY_VALUES = ["", "0", "false", "no", "deny", "denied", "opt-out"];
 
+    var SDK_PATH = '/axitrack.js';
     var SDK_POLL_INTERVAL_MS = 250;
     var SDK_POLL_MAX_ATTEMPTS = 40; // 10 s
     var CONSENT_POLL_INTERVAL_MS = 500;
@@ -337,6 +338,13 @@
 
         function initSdk() {
             var options = { publicKey: config.publicKey, apiUrl: config.apiUrl, debug: !!config.debug };
+            // SDK 0.28 transport chain: tracking domain -> stat.axitrace.com -> the shop-domain relay.
+            if (Array.isArray(config.eventBases) && config.eventBases.length) {
+                options.eventBases = config.eventBases;
+            }
+            if (Array.isArray(config.scriptSources) && config.scriptSources.length) {
+                options.scriptSources = config.scriptSources;
+            }
             if (gated) {
                 // This page gates consent on top of the workspace policy; the grant was already
                 // resolved here (the SDK loads only after one), so it is handed over at once.
@@ -373,15 +381,60 @@
             win.setTimeout(function () { waitForSdk(attempt + 1); }, SDK_POLL_INTERVAL_MS);
         }
 
+        // Where the SDK can be loaded from, in order: `sdkUrl` first (the tracking domain or
+        // stat.axitrace.com, unchanged from earlier releases), then every other entry of
+        // `scriptSources` - a classic entry serves /axitrack.js, the shop-domain relay entry its
+        // `l` op (the SDK build bundled in the module).
+        function sdkSources() {
+            var list = config.sdkUrl ? [config.sdkUrl] : [];
+            var sources = Array.isArray(config.scriptSources) ? config.scriptSources : [];
+            for (var i = 0; i < sources.length; i++) {
+                var entry = sources[i];
+                if (!entry || typeof entry.base !== 'string' || entry.base === '') {
+                    continue;
+                }
+                var base = entry.base.replace(/\/+$/, '');
+                var url = null;
+                if (entry.map && typeof entry.map === 'object') {
+                    if (typeof entry.map.l === 'string') {
+                        url = base + entry.map.l;
+                    }
+                } else {
+                    url = base + SDK_PATH;
+                }
+                if (url && list.indexOf(url) === -1) {
+                    list.push(url);
+                }
+            }
+            return list;
+        }
+
+        // One script tag at a time; a tag that fails to load (blocked by an ad blocker, network
+        // error) is replaced by the next source.
+        function injectSdk(sources, index) {
+            if (index >= sources.length) {
+                debug('SDK could not be loaded from any source');
+                return;
+            }
+            var script = doc.createElement('script');
+            script.src = sources[index];
+            script.async = true;
+            script.setAttribute('data-axitrace-sdk', '1');
+            script.setAttribute('data-axitrace-prestashop', '1');
+            script.onerror = function () {
+                debug('SDK source failed, trying the next one', sources[index]);
+                if (script.parentNode) {
+                    script.parentNode.removeChild(script);
+                }
+                injectSdk(sources, index + 1);
+            };
+            (doc.head || doc.documentElement).appendChild(script);
+        }
+
         function injectAndInit() {
             try {
-                if (!doc.querySelector('script[data-axitrace-sdk]') && config.sdkUrl) {
-                    var script = doc.createElement('script');
-                    script.src = config.sdkUrl;
-                    script.async = true;
-                    script.setAttribute('data-axitrace-sdk', '1');
-                    script.setAttribute('data-axitrace-prestashop', '1');
-                    (doc.head || doc.documentElement).appendChild(script);
+                if (!doc.querySelector('script[data-axitrace-sdk]')) {
+                    injectSdk(sdkSources(), 0);
                 }
             } catch (e) {
                 debug('SDK script injection failed', e);

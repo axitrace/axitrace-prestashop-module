@@ -43,6 +43,11 @@ final class ModuleConfig
     public const DOMAIN_STATUS = 'AXITRACE_DOMAIN_STATUS';
     /** Unix time of the next daily store domain claim, global. */
     public const DOMAIN_CLAIM_DUE_AT = 'AXITRACE_DOMAIN_CLAIM_DUE_AT';
+    /** The shop-domain relay key and query parameter, global ({@see \Axitrace\PrestaShop\Relay\RelaySettings}). */
+    public const RELAY_KEY = 'AXITRACE_RELAY_KEY';
+    public const RELAY_PARAM = 'AXITRACE_RELAY_PARAM';
+    /** Prefix of the relay's cache values (its self-throttle state), global; swept by uninstall. */
+    public const RELAY_CACHE_PREFIX = 'AXITRACE_RELAY_CACHE_';
 
     /** Every key the module owns; uninstall also sweeps any other AXITRACE_* name. */
     public const ALL_KEYS = [
@@ -65,6 +70,8 @@ final class ModuleConfig
         self::COST_KEY_STATE,
         self::DOMAIN_STATUS,
         self::DOMAIN_CLAIM_DUE_AT,
+        self::RELAY_KEY,
+        self::RELAY_PARAM,
     ];
 
     public const DEFAULT_TRACKING_DOMAIN = 'stat.axitrace.com';

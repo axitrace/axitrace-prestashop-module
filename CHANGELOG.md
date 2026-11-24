@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Tracking keeps working when a visitor's ad blocker blocks AxiTrace's hosts.** The shop's own domain now relays the SDK traffic as a last fallback: the new hook `actionDispatcherBefore` (after routing, before any controller, cart, session or template) answers `/?<param>=c|s|l|k` on the shop's base URL with the shared relay core (`src/Relay/Core`, synced from `php-relay-core`) and ends the request there. The page renders the SDK 0.28 transport chain (`eventBases`, `scriptSources`: tracking domain -> stat.axitrace.com -> the shop's relay), and `views/js/axitrace-storefront.js` loads the SDK from the next source when one is blocked. The relay forwards only an allow-list of headers and the `vt_vid` cookie (never the PrestaShop session cookie) to stat.axitrace.com, signs every forward with a relay key (`axitrace-proxy-v1`), answers 503 after 5 ingestion failures in a minute, and re-sets `vt_vid` and the stored ad click ids from the server for their full lifetime (Safari). The relay key and the parameter (a neutral name from a fixed pool) are generated at install and on the first request after the upgrade; the key goes to AxiTrace in the store domain claim and is activated when the domain proof serves its fingerprint (`relay_key_fp`). Requires the secret key. The ZIP bundles the built SDK (`views/relay/sdk.min.js`, `scripts/build-zip.sh`); nothing is downloaded at runtime. Release this as 1.2.0: `upgrade/upgrade-1.2.0.php` registers the new hook on upgraded shops.
+
 ## [1.1.2] - 2026-11-23
 
 ### Fixed

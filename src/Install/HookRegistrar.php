@@ -9,12 +9,15 @@ if (!defined('_PS_VERSION_')) {
 }
 
 /**
- * Every hook the module uses, registered at install so the module needs no upgrade script while
- * features are added. Axitrace declares a method for each of them.
+ * Every hook the module uses, registered at install. A hook added later is also registered by the
+ * upgrade script of its release (actionDispatcherBefore: upgrade-1.2.0.php). Axitrace declares a
+ * method for each of them.
  */
 final class HookRegistrar
 {
     public const HOOKS = [
+        // Shop-domain relay (ad-blocker plan T18): before any controller runs
+        'actionDispatcherBefore',
         // Storefront (T6, T7, T9)
         'displayHeader',
         'displayFooterProduct',

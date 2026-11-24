@@ -33,6 +33,12 @@ class FakeElement {
         return child;
     }
 
+    removeChild(child) {
+        this.children = this.children.filter((c) => c !== child);
+        child.parentNode = null;
+        return child;
+    }
+
     getAttribute(name) {
         return Object.prototype.hasOwnProperty.call(this.attrs, name) ? String(this.attrs[name]) : null;
     }
@@ -105,7 +111,7 @@ function json(id, data) {
     return new FakeElement('script', { id, type: 'application/json', text: JSON.stringify(data) });
 }
 
-function makePage({ config = {}, context = null, body = [], cookie = '', fetchStatus = null, stub = null } = {}) {
+function makePage({ config = {}, context = null, body = [], cookie = '', fetchStatus = null, stub = null, blocked = [] } = {}) {
     const head = new FakeElement('head');
     const bodyEl = new FakeElement('body', {}, body);
     const root = new FakeElement('html', {}, [head, bodyEl]);
@@ -180,16 +186,23 @@ function makePage({ config = {}, context = null, body = [], cookie = '', fetchSt
         addEventListener(name, fn) { (listeners[name] = listeners[name] || []).push(fn); },
         dispatch(name, event) { (listeners[name] || []).forEach((fn) => fn(event)); },
     };
-    // The SDK "loads" as soon as its script tag is appended.
+    // The SDK "loads" as soon as its script tag is appended, unless its URL is blocked: then the
+    // tag fails (an ad blocker) and its onerror runs.
     const append = head.appendChild.bind(head);
+    const requested = [];
     head.appendChild = (el) => {
         append(el);
         if (el.getAttribute('data-axitrace-sdk') === '1') {
-            win.Axitrace = sdk;
+            requested.push(el.src);
+            if (blocked.includes(el.src)) {
+                el.onerror();
+            } else {
+                win.Axitrace = sdk;
+            }
         }
         return el;
     };
-    return { win, doc, events, inits, sdk, root };
+    return { win, doc, events, inits, sdk, root, requested };
 }
 
 function sdkScripts(page) {
@@ -562,4 +575,45 @@ test('confirmation without sessionStorage still sends once per page', () => {
     storefront.boot(page.win, page.doc);
 
     assert.equal(page.events.filter(([name]) => name === 'transaction.charge').length, 1);
+});
+
+const RELAY_CHAIN = {
+    eventBases: [
+        { kind: 'stat', base: 'https://stat.axitrace.com' },
+        { kind: 'origin', base: 'https://shop.example', map: { c: '/?nuzivok=c', s: '/?nuzivok=s', k: '/?nuzivok=k' } },
+    ],
+    scriptSources: [
+        { kind: 'stat', base: 'https://stat.axitrace.com' },
+        { kind: 'origin', base: 'https://shop.example', map: { c: '/?nuzivok=c', s: '/?nuzivok=s', k: '/?nuzivok=k', l: '/?nuzivok=l' } },
+    ],
+};
+
+test('transport chain: the SDK gets eventBases and scriptSources from the page', () => {
+    const page = makePage({ config: { sdkUrl: 'https://stat.axitrace.com/axitrack.js', apiUrl: 'https://stat.axitrace.com', ...RELAY_CHAIN } });
+    storefront.boot(page.win, page.doc);
+    assert.deepEqual(page.requested, ['https://stat.axitrace.com/axitrack.js']);
+    assert.deepEqual(page.inits[0].eventBases, RELAY_CHAIN.eventBases);
+    assert.deepEqual(page.inits[0].scriptSources, RELAY_CHAIN.scriptSources);
+});
+
+test('transport chain: a blocked SDK host falls back to the shop-domain relay library', () => {
+    const page = makePage({
+        config: { sdkUrl: 'https://stat.axitrace.com/axitrack.js', apiUrl: 'https://stat.axitrace.com', ...RELAY_CHAIN },
+        blocked: ['https://stat.axitrace.com/axitrack.js'],
+    });
+    storefront.boot(page.win, page.doc);
+    assert.deepEqual(page.requested, ['https://stat.axitrace.com/axitrack.js', 'https://shop.example/?nuzivok=l']);
+    assert.equal(sdkScripts(page).length, 1);
+    assert.equal(page.inits.length, 1);
+});
+
+test('transport chain: a relay entry without a bundled library is never a script source', () => {
+    const chain = { ...RELAY_CHAIN, scriptSources: RELAY_CHAIN.eventBases };
+    const page = makePage({
+        config: { sdkUrl: 'https://stat.axitrace.com/axitrack.js', apiUrl: 'https://stat.axitrace.com', ...chain },
+        blocked: ['https://stat.axitrace.com/axitrack.js'],
+    });
+    storefront.boot(page.win, page.doc);
+    assert.deepEqual(page.requested, ['https://stat.axitrace.com/axitrack.js']);
+    assert.equal(page.inits.length, 0);
 });

@@ -23,6 +23,8 @@ use Axitrace\PrestaShop\Tests\Unit\Support\FakeStoreHostsReader;
 use Axitrace\PrestaShop\Tests\Unit\Support\FixedClock;
 use Axitrace\PrestaShop\Tests\Unit\Support\InMemoryConfigurationStore;
 use Axitrace\PrestaShop\Tests\Unit\Support\SpyLogger;
+use Axitrace\PrestaShop\Relay\Core\RelayCredentials;
+use Axitrace\PrestaShop\Relay\RelaySettings;
 use PHPUnit\Framework\TestCase;
 
 final class StoreDomainClaimerTest extends TestCase
@@ -61,6 +63,7 @@ final class StoreDomainClaimerTest extends TestCase
             $this->failures(),
             new FixedClock(),
             '1.1.0',
+            new RelaySettings($this->store, new ModuleConfig($this->store), $this->vault),
         );
     }
 
@@ -109,6 +112,32 @@ final class StoreDomainClaimerTest extends TestCase
         self::assertSame('Basic ' . base64_encode(self::SK_1 . ':'), $request['headers']['Authorization']);
         self::assertStringNotContainsString(self::SK_1, $request['body'], 'never in the body');
         self::assertStringNotContainsString(self::SK_1, $request['url']);
+    }
+
+    public function testASecretKeyClaimCarriesTheRelayKey(): void
+    {
+        $this->store->setGlobal(ModuleConfig::PUBLIC_KEY, self::PK_1);
+        $this->vault->store(self::SK_1, ShopScope::shop(1, 1));
+        $relay = RelayCredentials::generate(str_repeat("\x07", 32), "\x00\x00\x00\x01");
+        (new RelaySettings($this->store, new ModuleConfig($this->store), $this->vault))->save($relay);
+        $this->shops->shops = [new ShopHosts(1, 1, ['shop.example'])];
+        $this->transport->willAnswer(self::answer([['shop.example', 'verified']]));
+
+        $this->claimer()->claimAll();
+
+        self::assertSame(['public_key' => self::PK_1, 'platform' => 'prestashop', 'hosts' => ['shop.example'], 'relay_key' => $relay->key], $this->transport->requests[0]['payload']);
+    }
+
+    public function testAClaimWithoutSecretKeyNeverCarriesTheRelayKey(): void
+    {
+        $this->store->setGlobal(ModuleConfig::PUBLIC_KEY, self::PK_1);
+        (new RelaySettings($this->store, new ModuleConfig($this->store), $this->vault))->save(RelayCredentials::generate(str_repeat("\x07", 32), "\x00\x00\x00\x01"));
+        $this->shops->shops = [new ShopHosts(1, 1, ['shop.example'])];
+        $this->transport->willAnswer(self::answer([['shop.example', 'verified']]));
+
+        $this->claimer()->claimAll();
+
+        self::assertArrayNotHasKey('relay_key', $this->transport->requests[0]['payload']);
     }
 
     public function testResponseIsStoredPerShopAndShopsAreGroupedByKey(): void

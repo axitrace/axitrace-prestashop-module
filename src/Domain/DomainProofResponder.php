@@ -10,6 +10,7 @@ if (!defined('_PS_VERSION_')) {
 
 use Axitrace\PrestaShop\Config\ModuleConfig;
 use Axitrace\PrestaShop\Config\SecretKeyVault;
+use Axitrace\PrestaShop\Relay\RelaySettings;
 
 /**
  * The store domain proof AxiTrace fetches after a claim ({@see StoreDomainClaimer}):
@@ -20,6 +21,10 @@ use Axitrace\PrestaShop\Config\SecretKeyVault;
  * hex(HMAC-SHA256(secret key, nonce|host|public key)), host being the claimed host of that shop.
  * Only a shop configured with the workspace's keys can produce it, so AxiTrace verifies the domain
  * without any DNS change. The body carries exactly these keys: AxiTrace refuses any other.
+ *
+ * A signed proof also serves `relay_key_fp`, the sha256 of the shop-domain relay key
+ * ({@see RelaySettings}): AxiTrace activates the relay key it received in the claim only when the
+ * verified store serves its fingerprint. The key itself is never served.
  */
 final class DomainProofResponder
 {
@@ -37,6 +42,7 @@ final class DomainProofResponder
     public function __construct(
         private readonly ModuleConfig $config,
         private readonly SecretKeyVault $vault,
+        private readonly RelaySettings $relay,
     ) {
     }
 
@@ -69,6 +75,10 @@ final class DomainProofResponder
         $host = self::signedHost($shop, $requestHost);
         if ($secretKey !== null && $host !== '') {
             $body['signature'] = self::signature($secretKey, $nonce, $host, $publicKey);
+            $credentials = $this->relay->load();
+            if ($credentials !== null) {
+                $body['relay_key_fp'] = $credentials->fingerprint();
+            }
         }
 
         return self::json(200, $body);

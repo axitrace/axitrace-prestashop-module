@@ -44,6 +44,17 @@ rsync -a \
     --exclude='*.swp' \
     "${MODULE_DIR}/" "${STAGING}/"
 
+# The built web SDK for the shop-domain relay (`/?<param>=l`), so a shop whose visitors block
+# stat.axitrace.com still loads the SDK from its own domain. The module never downloads code at
+# runtime: the file ships inside the ZIP only (web-sdk/ is the single source of the SDK).
+SDK_MIN="${MODULE_DIR}/../web-sdk/velitrack-sdk.min.js"
+[ -s "${SDK_MIN}" ] || { echo "build-zip: ${SDK_MIN} is missing - run: cd web-sdk && npm run build" >&2; exit 1; }
+SDK_VERSION="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "${MODULE_DIR}/../web-sdk/package.json")"
+grep -q "\"${SDK_VERSION}\"" "${SDK_MIN}" || { echo "build-zip: velitrack-sdk.min.js is not the ${SDK_VERSION} build - run: cd web-sdk && npm run build" >&2; exit 1; }
+mkdir -p "${STAGING}/views/relay"
+cp "${SDK_MIN}" "${STAGING}/views/relay/sdk.min.js"
+cp "${STAGING}/views/index.php" "${STAGING}/views/relay/index.php"
+
 # Production autoloader only (no dev dependencies), resolved from the committed lock file.
 cp "${MODULE_DIR}/composer.lock" "${STAGING}/composer.lock"
 composer install \

@@ -60,6 +60,18 @@ final class EndpointResolver
         );
     }
 
+    /**
+     * The ingestion origin the shop-domain relay forwards to: stat.axitrace.com, or the developer
+     * API override. Never the merchant's tracking domain and never anything from the request
+     * (security rule 4.1); no DNS lookup, so it costs nothing on the relay's hot path.
+     */
+    public function relayIngestionBase(): string
+    {
+        $override = $this->environment->isDevMode() ? $this->environment->env(self::ENV_API_OVERRIDE) : null;
+
+        return $override !== null ? rtrim($override, '/') : self::DEFAULT_BASE_URL;
+    }
+
     private function resolveDomain(string $trackingDomain): ResolvedEndpoints
     {
         $domain = strtolower(trim($trackingDomain));

@@ -5,19 +5,28 @@ declare(strict_types=1);
 namespace Axitrace\PrestaShop\Tests\Unit\Hook\Front;
 
 use Axitrace\PrestaShop\Config\EndpointResolver;
+use Axitrace\PrestaShop\Config\FailureRecorder;
 use Axitrace\PrestaShop\Config\ModuleConfig;
+use Axitrace\PrestaShop\Config\SecretKeyVault;
 use Axitrace\PrestaShop\Config\ShopScope;
 use Axitrace\PrestaShop\Exclusion\CustomerGroupExclusion;
 use Axitrace\PrestaShop\Hook\Front\HeaderRenderer;
+use Axitrace\PrestaShop\Relay\Core\RelayCredentials;
+use Axitrace\PrestaShop\Relay\RelaySettings;
+use Axitrace\PrestaShop\Tests\Unit\Support\FakeCipher;
 use Axitrace\PrestaShop\Tests\Unit\Support\FakeEnvironment;
 use Axitrace\PrestaShop\Tests\Unit\Support\FakeHostResolver;
+use Axitrace\PrestaShop\Tests\Unit\Support\FixedClock;
 use Axitrace\PrestaShop\Tests\Unit\Support\InMemoryConfigurationStore;
+use Axitrace\PrestaShop\Tests\Unit\Support\SpyLogger;
 use PHPUnit\Framework\TestCase;
 
 final class HeaderRendererTest extends TestCase
 {
     private const PK = 'pk_live_0123456789abcdef0123456789abcdef';
     private const STATUS_URL = 'https://shop.example/module/axitrace/status';
+    private const SK = 'sk_live_' . '1111111111111111111111111111111111111111111111111111111111111111';
+    private const STAT = [['kind' => 'stat', 'base' => 'https://stat.axitrace.com']];
 
     private InMemoryConfigurationStore $store;
 
@@ -45,7 +54,48 @@ final class HeaderRendererTest extends TestCase
             'moduleVersion' => '0.1.0',
             'statusUrl' => '',
             'debug' => false,
+            'eventBases' => self::STAT,
+            'scriptSources' => self::STAT,
         ], $config);
+    }
+
+    public function testTheRelayEntryWithASecretKeyAndStoredCredentials(): void
+    {
+        $this->vault()->store(self::SK, ShopScope::context());
+        $credentials = RelayCredentials::generate(str_repeat("\x07", 32), "\x00\x00\x00\x01");
+        $this->relay()->save($credentials);
+        $map = ['c' => '/?' . $credentials->param . '=c', 's' => '/?' . $credentials->param . '=s', 'k' => '/?' . $credentials->param . '=k'];
+
+        $config = $this->renderer(null, null, true)->config(ShopScope::context(), 'index', '0.1.0', self::STATUS_URL, 'https://shop.example/en');
+
+        self::assertNotNull($config);
+        self::assertSame([...self::STAT, ['kind' => 'origin', 'base' => 'https://shop.example/en', 'map' => $map]], $config['eventBases']);
+        self::assertSame([...self::STAT, ['kind' => 'origin', 'base' => 'https://shop.example/en', 'map' => [...$map, 'l' => '/?' . $credentials->param . '=l']]], $config['scriptSources']);
+        self::assertStringNotContainsString($credentials->key, (string) json_encode($config), 'the relay key never reaches a page');
+    }
+
+    public function testNoRelayEntryWithoutSecretKeyOrCredentials(): void
+    {
+        $this->relay()->save(RelayCredentials::generate(str_repeat("\x07", 32), "\x00\x00\x00\x01"));
+        $config = $this->renderer()->config(ShopScope::context(), 'index', '0.1.0', self::STATUS_URL, 'https://shop.example');
+        self::assertNotNull($config);
+        self::assertSame(self::STAT, $config['eventBases'], 'no secret key: the relay key was never claimed');
+
+        $this->store->delete(ModuleConfig::RELAY_KEY);
+        $this->vault()->store(self::SK, ShopScope::context());
+        $config = $this->renderer()->config(ShopScope::context(), 'index', '0.1.0', self::STATUS_URL, 'https://shop.example');
+        self::assertNotNull($config);
+        self::assertSame(self::STAT, $config['eventBases'], 'no stored credentials');
+    }
+
+    private function vault(): SecretKeyVault
+    {
+        return new SecretKeyVault($this->store, new FakeCipher(), new FailureRecorder($this->store, new SpyLogger(), new FixedClock()));
+    }
+
+    private function relay(): RelaySettings
+    {
+        return new RelaySettings($this->store, new ModuleConfig($this->store), $this->vault());
     }
 
     public function testNothingWhenDisabledOrWithoutKey(): void
@@ -72,6 +122,7 @@ final class HeaderRendererTest extends TestCase
         self::assertSame('http://localhost:8080/axitrack.js', $config['sdkUrl']);
         self::assertSame('http://localhost:8080', $config['apiUrl']);
         self::assertStringNotContainsString('velitrack-ingestion-api', (string) json_encode($config));
+        self::assertSame([['kind' => 'stat', 'base' => 'http://localhost:8080']], $config['eventBases']);
     }
 
     public function testCustomTrackingDomain(): void
@@ -82,6 +133,7 @@ final class HeaderRendererTest extends TestCase
 
         self::assertNotNull($config);
         self::assertSame('https://pixel.shop.example/axitrack.js', $config['sdkUrl']);
+        self::assertSame([['kind' => 'cname', 'base' => 'https://pixel.shop.example'], ...self::STAT], $config['eventBases']);
     }
 
     public function testStatusUrlOnlyWhenAGroupIsExcluded(): void
@@ -136,7 +188,7 @@ final class HeaderRendererTest extends TestCase
 
         self::assertNotNull($config);
         self::assertSame(
-            ['publicKey', 'sdkUrl', 'apiUrl', 'consentMode', 'consentCookie', 'pageType', 'moduleVersion', 'statusUrl', 'debug'],
+            ['publicKey', 'sdkUrl', 'apiUrl', 'consentMode', 'consentCookie', 'pageType', 'moduleVersion', 'statusUrl', 'debug', 'eventBases', 'scriptSources'],
             array_keys($config),
         );
         $json = (string) json_encode($config);
@@ -145,7 +197,7 @@ final class HeaderRendererTest extends TestCase
         }
     }
 
-    private function renderer(?FakeEnvironment $environment = null, ?FakeHostResolver $resolver = null): HeaderRenderer
+    private function renderer(?FakeEnvironment $environment = null, ?FakeHostResolver $resolver = null, bool $libraryBundled = false): HeaderRenderer
     {
         $config = new ModuleConfig($this->store);
 
@@ -153,6 +205,8 @@ final class HeaderRendererTest extends TestCase
             $config,
             new EndpointResolver($environment ?? new FakeEnvironment(), $resolver ?? new FakeHostResolver()),
             new CustomerGroupExclusion($config),
+            $this->relay(),
+            $libraryBundled,
         );
     }
 }

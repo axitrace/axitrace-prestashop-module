@@ -42,6 +42,8 @@ use Axitrace\PrestaShop\Snapshot\CartSnapshotRepository;
  * The purchase pipeline wired like ModuleServices, over in-memory configuration and tables, a fake
  * HTTP transport and a developer endpoint override pointing at a sink.
  */
+use Axitrace\PrestaShop\Relay\RelaySettings;
+
 final class PurchasePipeline
 {
     public const PK = 'pk_live_0123456789abcdef0123456789abcdef';
@@ -190,6 +192,7 @@ final class PurchasePipeline
             $this->failures(),
             $this->clock,
             '1.1.0',
+            new RelaySettings($this->store, $this->config(), $this->vault()),
         );
     }
 

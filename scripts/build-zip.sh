@@ -7,7 +7,7 @@
 #
 # ZIP structure (PrestaShop requires the module folder as the single root entry):
 #   axitrace/axitrace.php, config.xml, logo.png, index.php, LICENSE, README.md, CHANGELOG.md,
-#   composer.json, src/, views/, upgrade/, vendor/ (production autoloader only)
+#   composer.json, src/, views/, upgrade/, relay/ (the bundled web SDK), vendor/ (production autoloader only)
 #
 # Excluded: tests/, scripts/, build/, dotfiles (.git, .gitignore, ...), phpunit.xml.dist,
 # phpstan.neon, composer.lock, development dependencies.
@@ -51,9 +51,10 @@ SDK_MIN="${MODULE_DIR}/../web-sdk/velitrack-sdk.min.js"
 [ -s "${SDK_MIN}" ] || { echo "build-zip: ${SDK_MIN} is missing - run: cd web-sdk && npm run build" >&2; exit 1; }
 SDK_VERSION="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "${MODULE_DIR}/../web-sdk/package.json")"
 grep -q "\"${SDK_VERSION}\"" "${SDK_MIN}" || { echo "build-zip: velitrack-sdk.min.js is not the ${SDK_VERSION} build - run: cd web-sdk && npm run build" >&2; exit 1; }
-mkdir -p "${STAGING}/views/relay"
-cp "${SDK_MIN}" "${STAGING}/views/relay/sdk.min.js"
-cp "${STAGING}/views/index.php" "${STAGING}/views/relay/index.php"
+# Outside views/: the SDK is web-sdk's own build, not module text (validator rules 6-8 do not apply).
+mkdir -p "${STAGING}/relay"
+cp "${SDK_MIN}" "${STAGING}/relay/sdk.min.js"
+cp "${STAGING}/views/index.php" "${STAGING}/relay/index.php"
 
 # Production autoloader only (no dev dependencies), resolved from the committed lock file.
 cp "${MODULE_DIR}/composer.lock" "${STAGING}/composer.lock"

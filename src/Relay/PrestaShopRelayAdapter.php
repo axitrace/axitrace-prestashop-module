@@ -36,7 +36,7 @@ use Axitrace\PrestaShop\Relay\Core\RelayResponse;
 final class PrestaShopRelayAdapter implements PlatformAdapter
 {
     /** Where the release ZIP puts the SDK build (scripts/build-zip.sh). */
-    public const LIBRARY_RELATIVE_PATH = 'views/relay/sdk.min.js';
+    public const LIBRARY_RELATIVE_PATH = 'relay/sdk.min.js';
 
     public function __construct(
         private readonly RelaySettings $settings,

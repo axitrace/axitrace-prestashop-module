@@ -23,7 +23,8 @@ final class PrestaShopRelayEmitter implements RelayEmitterInterface
 {
     public function emit(RelayResponse $response): never
     {
-        $cookie = \Context::getContext()->cookie;
+        $context = \Context::getContext();
+        $cookie = $context instanceof \Context ? $context->cookie : null;
         if ($cookie instanceof \Cookie) {
             $cookie->disallowWriting();
         }

@@ -23,11 +23,16 @@ use Axitrace\PrestaShop\Admin\HealthPanel;
 use Axitrace\PrestaShop\Config\ModuleConfig;
 use Axitrace\PrestaShop\Config\ShopScope;
 use Axitrace\PrestaShop\Hook\Front\PageContextRenderer;
+use Axitrace\PrestaShop\Hook\Front\SearchContextRenderer;
 use Axitrace\PrestaShop\Hook\Order\PlacedOrder;
 use Axitrace\PrestaShop\Hook\Order\StatusChange;
 use Axitrace\PrestaShop\Install\VersionGuard;
 use Axitrace\PrestaShop\ModuleServices;
 use Axitrace\PrestaShop\Relay\RelayRequestReader;
+use Axitrace\PrestaShop\Storefront\SearchItem;
+use Axitrace\PrestaShop\Storefront\SearchView;
+use PrestaShop\PrestaShop\Core\Product\Search\ProductSearchQuery;
+use PrestaShop\PrestaShop\Core\Product\Search\ProductSearchResult;
 
 class Axitrace extends Module
 {
@@ -42,11 +47,17 @@ class Axitrace extends Module
 
     private ?ModuleServices $services = null;
 
+    /** The product search of this request while its products are prepared; null for every other listing. */
+    private ?ProductSearchQuery $searchQuery = null;
+
+    /** The search this page shows, until the search context is printed. */
+    private ?SearchView $search = null;
+
     public function __construct()
     {
         $this->name = 'axitrace';
         $this->tab = 'analytics_stats';
-        $this->version = '1.1.2';
+        $this->version = '1.2.0';
         $this->author = 'AxiTrace';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -387,6 +398,93 @@ class Axitrace extends Module
             return $this->renderJsonTemplate('context.tpl', $renderer->encode($renderer->product($view)));
         } catch (\Throwable $e) {
             return $this->storefrontFailure('displayFooterProduct', $e);
+        }
+    }
+
+    /**
+     * The query of a listing that was just run, by PrestaShop or by a search module. Only a typed
+     * search is kept: category, brand, new products and tag listings run through this hook too.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function hookActionProductSearchProviderRunQueryAfter(array $params): void
+    {
+        $query = $params['query'] ?? null;
+        $this->searchQuery = $query instanceof ProductSearchQuery
+            && $query->getQueryType() === 'search'
+            && SearchView::typedTerm($query->getSearchString()) !== '' ? $query : null;
+    }
+
+    /**
+     * The listing variables the theme is about to render: the search result and the presented products.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function hookActionProductSearchAfter(array $params): void
+    {
+        $query = $this->searchQuery;
+        $this->searchQuery = null;
+        if ($query === null) {
+            return;
+        }
+
+        try {
+            if (!$this->services()->config()->isEnabled(ShopScope::context())) {
+                return;
+            }
+
+            $result = $params['result'] ?? null;
+            $total = $result instanceof ProductSearchResult
+                ? SearchView::trustedTotal($result->getTotalProductsCount(), count($result->getProducts()), (int) $query->getPage())
+                : null;
+
+            try {
+                $items = SearchItem::listFrom($params['products'] ?? null, SearchContextRenderer::MAX_ITEMS);
+            } catch (\Throwable $e) {
+                // The search itself is still known: only the list of products is left out.
+                $this->storefrontFailure('searchItems', $e);
+                $items = null;
+            }
+
+            $this->search = new SearchView(SearchView::typedTerm($query->getSearchString()), $total, $items);
+        } catch (\Throwable $e) {
+            $this->storefrontFailure('actionProductSearchAfter', $e);
+        }
+    }
+
+    /**
+     * Prints the search context. The footer comes before the theme's scripts in both PrestaShop
+     * themes, and after the search ran (displayHeader can run before it).
+     *
+     * @param array<string, mixed> $params
+     */
+    public function hookDisplayFooter(array $params): string
+    {
+        return $this->renderSearchContext('displayFooter');
+    }
+
+    /**
+     * For a theme whose search page has no displayFooter; prints nothing when the footer did.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function hookDisplayBeforeBodyClosingTag(array $params): string
+    {
+        return $this->renderSearchContext('displayBeforeBodyClosingTag');
+    }
+
+    private function renderSearchContext(string $hook): string
+    {
+        $search = $this->search;
+        $this->search = null;
+        if ($search === null) {
+            return '';
+        }
+
+        try {
+            return $this->renderJsonTemplate('search_context.tpl', $this->services()->searchContextRenderer()->render($search));
+        } catch (\Throwable $e) {
+            return $this->storefrontFailure($hook, $e);
         }
     }
 

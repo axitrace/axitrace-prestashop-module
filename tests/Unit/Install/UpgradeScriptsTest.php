@@ -43,12 +43,15 @@ final class UpgradeScriptsTest extends TestCase
         self::assertStringContainsString("Configuration::updateGlobalValue('" . ModuleConfig::DOMAIN_CLAIM_DUE_AT . "', '0')", $code);
     }
 
-    public function testUpgrade120RegistersTheRelayHookAndMakesTheNextRequestClaim(): void
+    public function testUpgrade120RegistersItsHooksAndMakesTheNextRequestClaim(): void
     {
         $code = (string) file_get_contents(dirname(__DIR__, 3) . '/upgrade/upgrade-1.2.0.php');
 
-        self::assertStringContainsString("\$module->registerHook('actionDispatcherBefore')", $code);
-        self::assertContains('actionDispatcherBefore', HookRegistrar::HOOKS, 'new shops register it at install');
+        self::assertStringContainsString('$module->registerHook($hook)', $code);
+        foreach (['actionDispatcherBefore', 'actionProductSearchProviderRunQueryAfter', 'actionProductSearchAfter', 'displayFooter', 'displayBeforeBodyClosingTag'] as $hook) {
+            self::assertStringContainsString("'" . $hook . "'", $code);
+            self::assertContains($hook, HookRegistrar::HOOKS, 'new shops register it at install');
+        }
         self::assertStringContainsString("Configuration::updateGlobalValue('" . ModuleConfig::DOMAIN_CLAIM_DUE_AT . "', '0')", $code);
     }
 }

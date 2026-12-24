@@ -10,7 +10,7 @@ if (!defined('_PS_VERSION_')) {
 
 /**
  * Every hook the module uses, registered at install. A hook added later is also registered by the
- * upgrade script of its release (actionDispatcherBefore: upgrade-1.2.0.php). Axitrace declares a
+ * upgrade script of its release (actionDispatcherBefore and the search hooks: upgrade-1.2.0.php). Axitrace declares a
  * method for each of them.
  */
 final class HookRegistrar
@@ -23,6 +23,11 @@ final class HookRegistrar
         'displayFooterProduct',
         'displayOrderConfirmation',
         'actionFrontControllerSetMedia',
+        // Search results page: the query, the presented products, and where the block is printed
+        'actionProductSearchProviderRunQueryAfter',
+        'actionProductSearchAfter',
+        'displayFooter',
+        'displayBeforeBodyClosingTag',
         // Back office (T9 lazy retry trigger)
         'actionAdminControllerSetMedia',
         // Orders (T7, T8, T10)

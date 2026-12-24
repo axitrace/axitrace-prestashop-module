@@ -19,6 +19,7 @@ if (!defined('_PS_VERSION_')) {
  * the first request after the upgrade (Relay\RelayEntry::provision(), which then makes the next
  * request claim the store domains again so AxiTrace receives the key); the claim is also made due
  * here (AXITRACE_DOMAIN_CLAIM_DUE_AT = 0, as StoreDomainClaimTrigger::claimSoon() writes it).
+ * It also adds the search context of the results page (the four hooks after the relay's).
  *
  * Only PrestaShop classes here: the upgrade runs in the request that uploaded the new ZIP, where the
  * previous version's Composer autoloader (authoritative class map) is already registered and knows
@@ -29,8 +30,10 @@ if (!defined('_PS_VERSION_')) {
 function upgrade_module_1_2_0($module): bool
 {
     try {
-        if (!$module->registerHook('actionDispatcherBefore')) {
-            throw new RuntimeException('Hook actionDispatcherBefore could not be registered.');
+        foreach (['actionDispatcherBefore', 'actionProductSearchProviderRunQueryAfter', 'actionProductSearchAfter', 'displayFooter', 'displayBeforeBodyClosingTag'] as $hook) {
+            if (!$module->registerHook($hook)) {
+                throw new RuntimeException(sprintf('Hook %s could not be registered.', $hook));
+            }
         }
         if (!Configuration::updateGlobalValue('AXITRACE_DOMAIN_CLAIM_DUE_AT', '0')) {
             throw new RuntimeException('Configuration value AXITRACE_DOMAIN_CLAIM_DUE_AT could not be saved.');

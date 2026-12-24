@@ -49,6 +49,7 @@ use Axitrace\PrestaShop\Gdpr\PsGdprHooks;
 use Axitrace\PrestaShop\Hook\Front\CartSnapshotWriter;
 use Axitrace\PrestaShop\Hook\Front\HeaderRenderer;
 use Axitrace\PrestaShop\Hook\Front\PageContextRenderer;
+use Axitrace\PrestaShop\Hook\Front\SearchContextRenderer;
 use Axitrace\PrestaShop\Hook\Front\StatusResponder;
 use Axitrace\PrestaShop\Hook\Order\OrderPlacedHook;
 use Axitrace\PrestaShop\Hook\Order\OrderStatusHook;
@@ -245,6 +246,11 @@ final class ModuleServices
     public function pageContextRenderer(): PageContextRenderer
     {
         return new PageContextRenderer();
+    }
+
+    public function searchContextRenderer(): SearchContextRenderer
+    {
+        return new SearchContextRenderer();
     }
 
     public function statusResponder(): StatusResponder

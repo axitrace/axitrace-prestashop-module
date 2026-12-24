@@ -27,6 +27,20 @@ class AxitraceStatusModuleFrontController extends ModuleFrontController
     /** @var Axitrace */
     public $module;
 
+    /**
+     * This answer never writes PrestaShop's storefront cookie. That cookie carries the cart and the
+     * login: on a page from a page cache a new visitor has none yet, and the one of this request
+     * (without a cart) could reach the browser after the one of an add to cart, and empty the cart.
+     */
+    public function init(): void
+    {
+        $cookie = $this->context->cookie;
+        if ($cookie instanceof Cookie) {
+            $cookie->disallowWriting();
+        }
+        parent::init();
+    }
+
     public function initContent(): void
     {
         // No template: display() writes the JSON answer.
@@ -45,6 +59,9 @@ class AxitraceStatusModuleFrontController extends ModuleFrontController
 
     public function display(): bool
     {
+        if (!headers_sent()) {
+            header_remove('Set-Cookie');
+        }
         foreach (StatusResponder::HEADERS as $name => $value) {
             header($name . ': ' . $value);
         }

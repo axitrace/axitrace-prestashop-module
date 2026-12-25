@@ -5,7 +5,7 @@ All notable changes to the AxiTrace PrestaShop module are documented in this fil
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.0] - 2026-12-25
 
 ### Added
 - **On-site searches are collected completely.** The search results page now prints a small JSON element (`axitrace-search-context`): the phrase, the exact number of products found over all pages, and the products of the page in display order. The AxiTrace SDK (0.38 or newer) reads it and sends the search with its result count and the clicks on results with their position. The numbers come from the shop's own search result, so faceted search and third-party search modules that answer PrestaShop's product search are covered; brand, category, tag and new-products listings are not searches and print nothing. A number the shop does not give is left out, never sent as 0. The element holds nothing about the visitor. New hooks: `actionProductSearchProviderRunQueryAfter`, `actionProductSearchAfter`, `displayFooter`, `displayBeforeBodyClosingTag`.

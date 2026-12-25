@@ -21,6 +21,10 @@ if (!defined('_PS_VERSION_')) {
  * here (AXITRACE_DOMAIN_CLAIM_DUE_AT = 0, as StoreDomainClaimTrigger::claimSoon() writes it).
  * It also adds the search context of the results page (the four hooks after the relay's).
  *
+ * "Combine JavaScript" (on by default) names the combined file after the paths of its scripts only, so
+ * an upgraded shop would keep the previous version's storefront script. A higher PS_CCCJS_VERSION
+ * makes PrestaShop write a new file. The old files stay: pages in a page cache still load them.
+ *
  * Only PrestaShop classes here: the upgrade runs in the request that uploaded the new ZIP, where the
  * previous version's Composer autoloader (authoritative class map) is already registered and knows
  * none of the classes added in 1.2.0 (see upgrade-1.1.0.php).
@@ -37,6 +41,11 @@ function upgrade_module_1_2_0($module): bool
         }
         if (!Configuration::updateGlobalValue('AXITRACE_DOMAIN_CLAIM_DUE_AT', '0')) {
             throw new RuntimeException('Configuration value AXITRACE_DOMAIN_CLAIM_DUE_AT could not be saved.');
+        }
+        // A shop or shop group with a value of its own first, then the global one.
+        $raised = Db::getInstance()->execute('UPDATE `' . _DB_PREFIX_ . 'configuration` SET `value` = `value` + 1 WHERE `name` = \'PS_CCCJS_VERSION\' AND (`id_shop` IS NOT NULL OR `id_shop_group` IS NOT NULL)');
+        if (!$raised || !Configuration::updateGlobalValue('PS_CCCJS_VERSION', (string) ((int) Configuration::getGlobalValue('PS_CCCJS_VERSION') + 1))) {
+            throw new RuntimeException('Configuration value PS_CCCJS_VERSION could not be saved.');
         }
     } catch (\Throwable $e) {
         PrestaShopLogger::addLog(sprintf('AxiTrace: upgrade to 1.2.0 failed (%s: %s)', $e::class, $e->getMessage()), 3, null, 'Axitrace', null, true);

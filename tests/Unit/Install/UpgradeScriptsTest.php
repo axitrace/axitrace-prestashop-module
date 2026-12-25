@@ -54,4 +54,13 @@ final class UpgradeScriptsTest extends TestCase
         }
         self::assertStringContainsString("Configuration::updateGlobalValue('" . ModuleConfig::DOMAIN_CLAIM_DUE_AT . "', '0')", $code);
     }
+
+    /** PrestaShop names its combined JavaScript after the paths only: without a new version the old script stays. */
+    public function testUpgrade120MakesPrestaShopCombineTheNewStorefrontScript(): void
+    {
+        $code = (string) file_get_contents(dirname(__DIR__, 3) . '/upgrade/upgrade-1.2.0.php');
+
+        self::assertStringContainsString("Configuration::updateGlobalValue('PS_CCCJS_VERSION', ", $code);
+        self::assertStringNotContainsString('Media::clearCache()', $code, 'pages in a page cache still load the old files');
+    }
 }

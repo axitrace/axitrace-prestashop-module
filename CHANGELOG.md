@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **A shopper who added to the cart right after opening a cached page could find it empty** (shops with a page cache and customer groups excluded from tracking). The module's status request ran without a cookie and answered with a new PrestaShop cookie, which has no cart; when it arrived last it replaced the one with the cart. The status answer no longer writes any cookie.
+- **After an upgrade shops with "Combine JavaScript" (PrestaShop's default) kept the storefront script of the previous version** until somebody cleared the cache, because PrestaShop names the combined file after the paths of its scripts, not their content. The upgrade now raises the version of the combined file.
 
 ## [1.1.2] - 2026-11-23
 

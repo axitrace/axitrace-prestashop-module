@@ -90,6 +90,10 @@
         "tax": 0.0,
         "shipping": 7.0,
         "valueBasis": "gross_total",
+        "grossTotal": 57.14,
+        "shippingNet": 7.0,
+        "linePriceBasis": "gross",
+        "taxesIncluded": true,
         "paymentInfo": {
             "method": "ps_cashondelivery"
         },

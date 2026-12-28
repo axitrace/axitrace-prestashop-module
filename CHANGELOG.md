@@ -5,6 +5,11 @@ All notable changes to the AxiTrace PrestaShop module are documented in this fil
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-28
+
+### Added
+- **The real order value for profit reports.** Every purchase, from the server and from the order confirmation page, also carries the order total paid by the buyer (`grossTotal`), the net shipping (`shippingNet`) and whether the product prices and the value include tax (`linePriceBasis`, `taxesIncluded`). AxiTrace reads the order value from them, whichever conversion value the shop reports. Nothing in the shop's data changes, so this version has no upgrade script.
+
 ## [1.2.0] - 2026-12-25
 
 ### Added

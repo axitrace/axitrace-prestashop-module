@@ -31,6 +31,24 @@ final class BrowserPurchaseTest extends TestCase
         }
     }
 
+    public function testTheConfirmationPageCarriesTheOrderValueFieldsOfTheServerPurchase(): void
+    {
+        foreach (Fixtures::FULL_TIER as $tag) {
+            $pipeline = new PurchasePipeline();
+            $pipeline->store->setGlobal(ModuleConfig::VALUE_BASIS, 'net_excl_shipping');
+            $order = Fixtures::orders($tag, 'k_paid_at_creation')[0];
+            $pipeline->place($order);
+
+            $purchase = $pipeline->browserPurchase()->forOrder($order->idOrder) ?? [];
+
+            self::assertSame('net_excl_shipping', $purchase['valueBasis'] ?? null, $tag);
+            self::assertSame(57.14, $purchase['grossTotal'] ?? null, $tag);
+            self::assertSame(7.0, $purchase['shippingNet'] ?? null, $tag);
+            self::assertSame('net', $purchase['linePriceBasis'] ?? null, $tag);
+            self::assertFalse($purchase['taxesIncluded'] ?? null, $tag);
+        }
+    }
+
     public function testBankWireAwaitingPaymentGetsNone(): void
     {
         foreach (Fixtures::FULL_TIER as $tag) {

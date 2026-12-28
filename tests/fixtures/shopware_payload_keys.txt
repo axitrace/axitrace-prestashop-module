@@ -35,7 +35,11 @@ data orderNumber
 data tax
 data shipping
 data valueBasis
+data grossTotal
+data shippingNet
+data linePriceBasis
 data taxesIncluded optional
+data otherLines optional
 data paymentInfo optional
 data fbp optional
 data fbc optional

@@ -57,7 +57,7 @@ class Axitrace extends Module
     {
         $this->name = 'axitrace';
         $this->tab = 'analytics_stats';
-        $this->version = '1.2.0';
+        $this->version = '1.3.0';
         $this->author = 'AxiTrace';
         $this->need_instance = 0;
         $this->bootstrap = true;

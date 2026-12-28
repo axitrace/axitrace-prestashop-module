@@ -1,0 +1,1513 @@
+{
+  "version": 1,
+  "description": [
+    "What a shop reports about an order (`data` of a purchase) and what the buyer really paid.",
+    "The server restores the second from the first (OrderValueResolver in event-worker); the Shopware, PrestaShop and OpenCart plugins vendor this file byte for byte and must send exactly this data.",
+    "cases[].order holds the facts of the order: amounts in its currency, line prices per unit, otherLines are totals that are not products (a discount is negative). merchandise = lines + otherLines, without shipping.",
+    "cases[].payloads[basis].legacy is what plugins send without grossTotal, shippingNet and linePriceBasis, explicit is the same order with them. `data` lists only the fields that carry money; `products` only quantity and price.",
+    "source is the platform. Ingestion stamps it into the stored data; null is an API merchant.",
+    "taxesIncluded and linePriceBasis: Shopware prices follow the tax status of the order (net and tax-free orders: false and net). PrestaShop and OpenCart prices follow the value basis (net bases: false and net), tax-free orders included.",
+    "expected holds the restored value before rounding is applied by a reader: legacy amounts match within tolerance.legacy, explicit ones within tolerance.explicit. tax null: not sent. netShippingCharged null: split by net / gross in the reader. merchandiseInLineTerms is comparable with sum(price x quantity).",
+    "edgeCases are for the server only: data no plugin sends, compared within tolerance.legacy."
+  ],
+  "tolerance": {"legacy": 0.005, "explicit": 1e-06},
+  "cases": [
+    {
+      "id": "shopware-mixed-vat-rates",
+      "description": "Two products at 8.1% and 2.6% VAT, shipping at 8.1%.",
+      "source": "shopware",
+      "defaultVatRatePercent": 8.1,
+      "order": {
+        "taxStatus": "gross",
+        "currency": "CHF",
+        "lines": [
+          {"quantity": 1, "unitPriceGross": 37.86, "unitPriceNet": 35.02},
+          {"quantity": 1, "unitPriceGross": 28.14, "unitPriceNet": 27.43}
+        ],
+        "otherLines": [],
+        "shippingGross": 7.9,
+        "shippingNet": 7.31,
+        "grossTotal": 73.9,
+        "netTotal": 69.76,
+        "taxTotal": 4.14,
+        "merchandiseGross": 66.0,
+        "merchandiseNet": 62.45
+      },
+      "payloads": {
+        "gross_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 73.9, "currency": "CHF"}, "products": [{"quantity": 1, "price": 37.86}, {"quantity": 1, "price": 28.14}], "tax": 4.14, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "gross_total"},
+            "expected": {"basis": "gross_total", "gross": 73.9, "tax": 4.14, "netShippingCharged": null, "merchandiseInLineTerms": 66.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 73.9, "currency": "CHF"}, "products": [{"quantity": 1, "price": 37.86}, {"quantity": 1, "price": 28.14}], "tax": 4.14, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "gross_total", "grossTotal": 73.9, "shippingNet": 7.31, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_total", "gross": 73.9, "tax": 4.14, "netShippingCharged": 7.31, "merchandiseInLineTerms": 66.0, "derivations": []}
+          }
+        },
+        "gross_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 66.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 37.86}, {"quantity": 1, "price": 28.14}], "tax": 4.14, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "gross_excl_shipping"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 73.9, "tax": 4.14, "netShippingCharged": 7.31, "merchandiseInLineTerms": 66.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 66.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 37.86}, {"quantity": 1, "price": 28.14}], "tax": 4.14, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "gross_excl_shipping", "grossTotal": 73.9, "shippingNet": 7.31, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 73.9, "tax": 4.14, "netShippingCharged": 7.31, "merchandiseInLineTerms": 66.0, "derivations": []}
+          }
+        },
+        "net_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 69.76, "currency": "CHF"}, "products": [{"quantity": 1, "price": 37.86}, {"quantity": 1, "price": 28.14}], "tax": 4.14, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "net_total"},
+            "expected": {"basis": "net_total", "gross": 73.9, "tax": 4.14, "netShippingCharged": 7.31, "merchandiseInLineTerms": 66.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 69.76, "currency": "CHF"}, "products": [{"quantity": 1, "price": 37.86}, {"quantity": 1, "price": 28.14}], "tax": 4.14, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "net_total", "grossTotal": 73.9, "shippingNet": 7.31, "linePriceBasis": "gross"},
+            "expected": {"basis": "net_total", "gross": 73.9, "tax": 4.14, "netShippingCharged": 7.31, "merchandiseInLineTerms": 66.0, "derivations": []}
+          }
+        },
+        "net_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 62.45, "currency": "CHF"}, "products": [{"quantity": 1, "price": 37.86}, {"quantity": 1, "price": 28.14}], "tax": 4.14, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "net_excl_shipping"},
+            "expected": {"basis": "net_excl_shipping", "gross": 73.9, "tax": 4.14, "netShippingCharged": 7.31, "merchandiseInLineTerms": 66.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 62.45, "currency": "CHF"}, "products": [{"quantity": 1, "price": 37.86}, {"quantity": 1, "price": 28.14}], "tax": 4.14, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "net_excl_shipping", "grossTotal": 73.9, "shippingNet": 7.31, "linePriceBasis": "gross"},
+            "expected": {"basis": "net_excl_shipping", "gross": 73.9, "tax": 4.14, "netShippingCharged": 7.31, "merchandiseInLineTerms": 66.0, "derivations": []}
+          }
+        }
+      }
+    },
+    {
+      "id": "prestashop-mixed-vat-rates",
+      "description": "Two products at 8.1% and 2.6% VAT, shipping at 8.1%.",
+      "source": "prestashop",
+      "defaultVatRatePercent": 8.1,
+      "order": {
+        "taxStatus": "gross",
+        "currency": "CHF",
+        "lines": [
+          {"quantity": 1, "unitPriceGross": 37.86, "unitPriceNet": 35.02},
+          {"quantity": 1, "unitPriceGross": 28.14, "unitPriceNet": 27.43}
+        ],
+        "otherLines": [],
+        "shippingGross": 7.9,
+        "shippingNet": 7.31,
+        "grossTotal": 73.9,
+        "netTotal": 69.76,
+        "taxTotal": 4.14,
+        "merchandiseGross": 66.0,
+        "merchandiseNet": 62.45
+      },
+      "payloads": {
+        "gross_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 73.9, "currency": "CHF"}, "products": [{"quantity": 1, "price": 37.86}, {"quantity": 1, "price": 28.14}], "tax": 4.14, "shipping": 7.9, "valueBasis": "gross_total"},
+            "expected": {"basis": "gross_total", "gross": 73.9, "tax": 4.14, "netShippingCharged": null, "merchandiseInLineTerms": 66.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 73.9, "currency": "CHF"}, "products": [{"quantity": 1, "price": 37.86}, {"quantity": 1, "price": 28.14}], "tax": 4.14, "shipping": 7.9, "valueBasis": "gross_total", "taxesIncluded": true, "grossTotal": 73.9, "shippingNet": 7.31, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_total", "gross": 73.9, "tax": 4.14, "netShippingCharged": 7.31, "merchandiseInLineTerms": 66.0, "derivations": []}
+          }
+        },
+        "gross_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 66.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 37.86}, {"quantity": 1, "price": 28.14}], "tax": 4.14, "shipping": 7.9, "valueBasis": "gross_excl_shipping"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 73.9, "tax": 4.14, "netShippingCharged": 7.31, "merchandiseInLineTerms": 66.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 66.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 37.86}, {"quantity": 1, "price": 28.14}], "tax": 4.14, "shipping": 7.9, "valueBasis": "gross_excl_shipping", "taxesIncluded": true, "grossTotal": 73.9, "shippingNet": 7.31, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 73.9, "tax": 4.14, "netShippingCharged": 7.31, "merchandiseInLineTerms": 66.0, "derivations": []}
+          }
+        },
+        "net_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 69.76, "currency": "CHF"}, "products": [{"quantity": 1, "price": 35.02}, {"quantity": 1, "price": 27.43}], "tax": 4.14, "shipping": 7.9, "valueBasis": "net_total"},
+            "expected": {"basis": "net_total", "gross": 73.9, "tax": 4.14, "netShippingCharged": 7.31, "merchandiseInLineTerms": 62.45, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 69.76, "currency": "CHF"}, "products": [{"quantity": 1, "price": 35.02}, {"quantity": 1, "price": 27.43}], "tax": 4.14, "shipping": 7.9, "valueBasis": "net_total", "taxesIncluded": false, "grossTotal": 73.9, "shippingNet": 7.31, "linePriceBasis": "net"},
+            "expected": {"basis": "net_total", "gross": 73.9, "tax": 4.14, "netShippingCharged": 7.31, "merchandiseInLineTerms": 62.45, "derivations": []}
+          }
+        },
+        "net_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 62.45, "currency": "CHF"}, "products": [{"quantity": 1, "price": 35.02}, {"quantity": 1, "price": 27.43}], "tax": 4.14, "shipping": 7.9, "valueBasis": "net_excl_shipping"},
+            "expected": {"basis": "net_excl_shipping", "gross": 73.9, "tax": 4.14, "netShippingCharged": 7.31, "merchandiseInLineTerms": 62.45, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 62.45, "currency": "CHF"}, "products": [{"quantity": 1, "price": 35.02}, {"quantity": 1, "price": 27.43}], "tax": 4.14, "shipping": 7.9, "valueBasis": "net_excl_shipping", "taxesIncluded": false, "grossTotal": 73.9, "shippingNet": 7.31, "linePriceBasis": "net"},
+            "expected": {"basis": "net_excl_shipping", "gross": 73.9, "tax": 4.14, "netShippingCharged": 7.31, "merchandiseInLineTerms": 62.45, "derivations": []}
+          }
+        }
+      }
+    },
+    {
+      "id": "opencart-mixed-vat-rates",
+      "description": "Two products at 8.1% and 2.6% VAT, shipping at 8.1%.",
+      "source": "opencart",
+      "defaultVatRatePercent": 8.1,
+      "order": {
+        "taxStatus": "gross",
+        "currency": "CHF",
+        "lines": [
+          {"quantity": 1, "unitPriceGross": 37.86, "unitPriceNet": 35.02},
+          {"quantity": 1, "unitPriceGross": 28.14, "unitPriceNet": 27.43}
+        ],
+        "otherLines": [],
+        "shippingGross": 7.9,
+        "shippingNet": 7.31,
+        "grossTotal": 73.9,
+        "netTotal": 69.76,
+        "taxTotal": 4.14,
+        "merchandiseGross": 66.0,
+        "merchandiseNet": 62.45
+      },
+      "payloads": {
+        "gross_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 73.9, "currency": "CHF"}, "products": [{"quantity": 1, "price": 37.86}, {"quantity": 1, "price": 28.14}], "tax": 4.14, "shipping": 7.9, "valueBasis": "gross_total"},
+            "expected": {"basis": "gross_total", "gross": 73.9, "tax": 4.14, "netShippingCharged": null, "merchandiseInLineTerms": 66.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 73.9, "currency": "CHF"}, "products": [{"quantity": 1, "price": 37.86}, {"quantity": 1, "price": 28.14}], "tax": 4.14, "shipping": 7.9, "valueBasis": "gross_total", "taxesIncluded": true, "grossTotal": 73.9, "shippingNet": 7.31, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_total", "gross": 73.9, "tax": 4.14, "netShippingCharged": 7.31, "merchandiseInLineTerms": 66.0, "derivations": []}
+          }
+        },
+        "gross_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 66.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 37.86}, {"quantity": 1, "price": 28.14}], "tax": 4.14, "shipping": 7.9, "valueBasis": "gross_excl_shipping"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 73.9, "tax": 4.14, "netShippingCharged": 7.31, "merchandiseInLineTerms": 66.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 66.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 37.86}, {"quantity": 1, "price": 28.14}], "tax": 4.14, "shipping": 7.9, "valueBasis": "gross_excl_shipping", "taxesIncluded": true, "grossTotal": 73.9, "shippingNet": 7.31, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 73.9, "tax": 4.14, "netShippingCharged": 7.31, "merchandiseInLineTerms": 66.0, "derivations": []}
+          }
+        },
+        "net_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 69.76, "currency": "CHF"}, "products": [{"quantity": 1, "price": 35.02}, {"quantity": 1, "price": 27.43}], "tax": 4.14, "shipping": 7.9, "valueBasis": "net_total"},
+            "expected": {"basis": "net_total", "gross": 73.9, "tax": 4.14, "netShippingCharged": 7.31, "merchandiseInLineTerms": 62.45, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 69.76, "currency": "CHF"}, "products": [{"quantity": 1, "price": 35.02}, {"quantity": 1, "price": 27.43}], "tax": 4.14, "shipping": 7.9, "valueBasis": "net_total", "taxesIncluded": false, "grossTotal": 73.9, "shippingNet": 7.31, "linePriceBasis": "net"},
+            "expected": {"basis": "net_total", "gross": 73.9, "tax": 4.14, "netShippingCharged": 7.31, "merchandiseInLineTerms": 62.45, "derivations": []}
+          }
+        },
+        "net_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 62.45, "currency": "CHF"}, "products": [{"quantity": 1, "price": 35.02}, {"quantity": 1, "price": 27.43}], "tax": 4.14, "shipping": 7.9, "valueBasis": "net_excl_shipping"},
+            "expected": {"basis": "net_excl_shipping", "gross": 73.9, "tax": 4.14, "netShippingCharged": 7.31, "merchandiseInLineTerms": 62.45, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 62.45, "currency": "CHF"}, "products": [{"quantity": 1, "price": 35.02}, {"quantity": 1, "price": 27.43}], "tax": 4.14, "shipping": 7.9, "valueBasis": "net_excl_shipping", "taxesIncluded": false, "grossTotal": 73.9, "shippingNet": 7.31, "linePriceBasis": "net"},
+            "expected": {"basis": "net_excl_shipping", "gross": 73.9, "tax": 4.14, "netShippingCharged": 7.31, "merchandiseInLineTerms": 62.45, "derivations": []}
+          }
+        }
+      }
+    },
+    {
+      "id": "shopware-single-vat-rate",
+      "description": "Three units at 19% VAT with paid shipping.",
+      "source": "shopware",
+      "defaultVatRatePercent": 19.0,
+      "order": {
+        "taxStatus": "gross",
+        "currency": "EUR",
+        "lines": [
+          {"quantity": 2, "unitPriceGross": 59.5, "unitPriceNet": 50.0},
+          {"quantity": 1, "unitPriceGross": 23.8, "unitPriceNet": 20.0}
+        ],
+        "otherLines": [],
+        "shippingGross": 5.95,
+        "shippingNet": 5.0,
+        "grossTotal": 148.75,
+        "netTotal": 125.0,
+        "taxTotal": 23.75,
+        "merchandiseGross": 142.8,
+        "merchandiseNet": 120.0
+      },
+      "payloads": {
+        "gross_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 148.75, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": true, "valueBasis": "gross_total"},
+            "expected": {"basis": "gross_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": null, "merchandiseInLineTerms": 142.8, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 148.75, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": true, "valueBasis": "gross_total", "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          }
+        },
+        "gross_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 142.8, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": true, "valueBasis": "gross_excl_shipping"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 142.8, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": true, "valueBasis": "gross_excl_shipping", "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          }
+        },
+        "net_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 125.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": true, "valueBasis": "net_total"},
+            "expected": {"basis": "net_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 125.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": true, "valueBasis": "net_total", "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "net_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          }
+        },
+        "net_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 120.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": true, "valueBasis": "net_excl_shipping"},
+            "expected": {"basis": "net_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 120.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": true, "valueBasis": "net_excl_shipping", "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "net_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          }
+        }
+      }
+    },
+    {
+      "id": "prestashop-single-vat-rate",
+      "description": "Three units at 19% VAT with paid shipping.",
+      "source": "prestashop",
+      "defaultVatRatePercent": 19.0,
+      "order": {
+        "taxStatus": "gross",
+        "currency": "EUR",
+        "lines": [
+          {"quantity": 2, "unitPriceGross": 59.5, "unitPriceNet": 50.0},
+          {"quantity": 1, "unitPriceGross": 23.8, "unitPriceNet": 20.0}
+        ],
+        "otherLines": [],
+        "shippingGross": 5.95,
+        "shippingNet": 5.0,
+        "grossTotal": 148.75,
+        "netTotal": 125.0,
+        "taxTotal": 23.75,
+        "merchandiseGross": 142.8,
+        "merchandiseNet": 120.0
+      },
+      "payloads": {
+        "gross_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 148.75, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "valueBasis": "gross_total"},
+            "expected": {"basis": "gross_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": null, "merchandiseInLineTerms": 142.8, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 148.75, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "valueBasis": "gross_total", "taxesIncluded": true, "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          }
+        },
+        "gross_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 142.8, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "valueBasis": "gross_excl_shipping"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 142.8, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "valueBasis": "gross_excl_shipping", "taxesIncluded": true, "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          }
+        },
+        "net_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 125.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "valueBasis": "net_total"},
+            "expected": {"basis": "net_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 125.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "valueBasis": "net_total", "taxesIncluded": false, "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "net"},
+            "expected": {"basis": "net_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": []}
+          }
+        },
+        "net_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 120.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "valueBasis": "net_excl_shipping"},
+            "expected": {"basis": "net_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 120.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "valueBasis": "net_excl_shipping", "taxesIncluded": false, "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "net"},
+            "expected": {"basis": "net_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": []}
+          }
+        }
+      }
+    },
+    {
+      "id": "opencart-single-vat-rate",
+      "description": "Three units at 19% VAT with paid shipping.",
+      "source": "opencart",
+      "defaultVatRatePercent": 19.0,
+      "order": {
+        "taxStatus": "gross",
+        "currency": "EUR",
+        "lines": [
+          {"quantity": 2, "unitPriceGross": 59.5, "unitPriceNet": 50.0},
+          {"quantity": 1, "unitPriceGross": 23.8, "unitPriceNet": 20.0}
+        ],
+        "otherLines": [],
+        "shippingGross": 5.95,
+        "shippingNet": 5.0,
+        "grossTotal": 148.75,
+        "netTotal": 125.0,
+        "taxTotal": 23.75,
+        "merchandiseGross": 142.8,
+        "merchandiseNet": 120.0
+      },
+      "payloads": {
+        "gross_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 148.75, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "valueBasis": "gross_total"},
+            "expected": {"basis": "gross_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": null, "merchandiseInLineTerms": 142.8, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 148.75, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "valueBasis": "gross_total", "taxesIncluded": true, "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          }
+        },
+        "gross_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 142.8, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "valueBasis": "gross_excl_shipping"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 142.8, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "valueBasis": "gross_excl_shipping", "taxesIncluded": true, "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          }
+        },
+        "net_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 125.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "valueBasis": "net_total"},
+            "expected": {"basis": "net_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 125.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "valueBasis": "net_total", "taxesIncluded": false, "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "net"},
+            "expected": {"basis": "net_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": []}
+          }
+        },
+        "net_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 120.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "valueBasis": "net_excl_shipping"},
+            "expected": {"basis": "net_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 120.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "valueBasis": "net_excl_shipping", "taxesIncluded": false, "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "net"},
+            "expected": {"basis": "net_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": []}
+          }
+        }
+      }
+    },
+    {
+      "id": "shopware-net-tax-status",
+      "description": "Business customer: line prices are net, VAT comes on top.",
+      "source": "shopware",
+      "defaultVatRatePercent": 19.0,
+      "order": {
+        "taxStatus": "net",
+        "currency": "EUR",
+        "lines": [
+          {"quantity": 2, "unitPriceGross": 59.5, "unitPriceNet": 50.0},
+          {"quantity": 1, "unitPriceGross": 23.8, "unitPriceNet": 20.0}
+        ],
+        "otherLines": [],
+        "shippingGross": 5.95,
+        "shippingNet": 5.0,
+        "grossTotal": 148.75,
+        "netTotal": 125.0,
+        "taxTotal": 23.75,
+        "merchandiseGross": 142.8,
+        "merchandiseNet": 120.0
+      },
+      "payloads": {
+        "gross_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 148.75, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": false, "valueBasis": "gross_total"},
+            "expected": {"basis": "gross_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": null, "merchandiseInLineTerms": 120.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 148.75, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": false, "valueBasis": "gross_total", "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "net"},
+            "expected": {"basis": "gross_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": []}
+          }
+        },
+        "gross_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 142.8, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": false, "valueBasis": "gross_excl_shipping"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 142.8, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": false, "valueBasis": "gross_excl_shipping", "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "net"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": []}
+          }
+        },
+        "net_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 125.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": false, "valueBasis": "net_total"},
+            "expected": {"basis": "net_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 125.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": false, "valueBasis": "net_total", "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "net"},
+            "expected": {"basis": "net_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": []}
+          }
+        },
+        "net_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 120.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": false, "valueBasis": "net_excl_shipping"},
+            "expected": {"basis": "net_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 120.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": false, "valueBasis": "net_excl_shipping", "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "net"},
+            "expected": {"basis": "net_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": []}
+          }
+        }
+      }
+    },
+    {
+      "id": "shopware-tax-free",
+      "description": "Export without VAT from a workspace with a default VAT rate.",
+      "source": "shopware",
+      "defaultVatRatePercent": 19.0,
+      "order": {
+        "taxStatus": "tax-free",
+        "currency": "EUR",
+        "lines": [
+          {"quantity": 1, "unitPriceGross": 100.0, "unitPriceNet": 100.0}
+        ],
+        "otherLines": [],
+        "shippingGross": 12.0,
+        "shippingNet": 12.0,
+        "grossTotal": 112.0,
+        "netTotal": 112.0,
+        "taxTotal": 0.0,
+        "merchandiseGross": 100.0,
+        "merchandiseNet": 100.0
+      },
+      "payloads": {
+        "gross_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 112.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "taxesIncluded": false, "valueBasis": "gross_total"},
+            "expected": {"basis": "gross_total", "gross": 112.0, "tax": 0.0, "netShippingCharged": null, "merchandiseInLineTerms": 100.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 112.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "taxesIncluded": false, "valueBasis": "gross_total", "grossTotal": 112.0, "shippingNet": 12.0, "linePriceBasis": "net"},
+            "expected": {"basis": "gross_total", "gross": 112.0, "tax": 0.0, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          }
+        },
+        "gross_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 100.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "taxesIncluded": false, "valueBasis": "gross_excl_shipping"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 112.0, "tax": 0.0, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 100.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "taxesIncluded": false, "valueBasis": "gross_excl_shipping", "grossTotal": 112.0, "shippingNet": 12.0, "linePriceBasis": "net"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 112.0, "tax": 0.0, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          }
+        },
+        "net_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 112.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "taxesIncluded": false, "valueBasis": "net_total"},
+            "expected": {"basis": "net_total", "gross": 112.0, "tax": 0.0, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 112.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "taxesIncluded": false, "valueBasis": "net_total", "grossTotal": 112.0, "shippingNet": 12.0, "linePriceBasis": "net"},
+            "expected": {"basis": "net_total", "gross": 112.0, "tax": 0.0, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          }
+        },
+        "net_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 100.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "taxesIncluded": false, "valueBasis": "net_excl_shipping"},
+            "expected": {"basis": "net_excl_shipping", "gross": 112.0, "tax": 0.0, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 100.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "taxesIncluded": false, "valueBasis": "net_excl_shipping", "grossTotal": 112.0, "shippingNet": 12.0, "linePriceBasis": "net"},
+            "expected": {"basis": "net_excl_shipping", "gross": 112.0, "tax": 0.0, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          }
+        }
+      }
+    },
+    {
+      "id": "prestashop-tax-free",
+      "description": "Export without VAT from a workspace with a default VAT rate.",
+      "source": "prestashop",
+      "defaultVatRatePercent": 19.0,
+      "order": {
+        "taxStatus": "tax-free",
+        "currency": "EUR",
+        "lines": [
+          {"quantity": 1, "unitPriceGross": 100.0, "unitPriceNet": 100.0}
+        ],
+        "otherLines": [],
+        "shippingGross": 12.0,
+        "shippingNet": 12.0,
+        "grossTotal": 112.0,
+        "netTotal": 112.0,
+        "taxTotal": 0.0,
+        "merchandiseGross": 100.0,
+        "merchandiseNet": 100.0
+      },
+      "payloads": {
+        "gross_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 112.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "valueBasis": "gross_total"},
+            "expected": {"basis": "gross_total", "gross": 112.0, "tax": 0.0, "netShippingCharged": null, "merchandiseInLineTerms": 100.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 112.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "valueBasis": "gross_total", "taxesIncluded": true, "grossTotal": 112.0, "shippingNet": 12.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_total", "gross": 112.0, "tax": 0.0, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          }
+        },
+        "gross_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 100.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "valueBasis": "gross_excl_shipping"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 112.0, "tax": 0.0, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 100.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "valueBasis": "gross_excl_shipping", "taxesIncluded": true, "grossTotal": 112.0, "shippingNet": 12.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 112.0, "tax": 0.0, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          }
+        },
+        "net_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 112.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "valueBasis": "net_total"},
+            "expected": {"basis": "net_total", "gross": 112.0, "tax": 0.0, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 112.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "valueBasis": "net_total", "taxesIncluded": false, "grossTotal": 112.0, "shippingNet": 12.0, "linePriceBasis": "net"},
+            "expected": {"basis": "net_total", "gross": 112.0, "tax": 0.0, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          }
+        },
+        "net_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 100.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "valueBasis": "net_excl_shipping"},
+            "expected": {"basis": "net_excl_shipping", "gross": 112.0, "tax": 0.0, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 100.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "valueBasis": "net_excl_shipping", "taxesIncluded": false, "grossTotal": 112.0, "shippingNet": 12.0, "linePriceBasis": "net"},
+            "expected": {"basis": "net_excl_shipping", "gross": 112.0, "tax": 0.0, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          }
+        }
+      }
+    },
+    {
+      "id": "opencart-tax-free",
+      "description": "Export without VAT from a workspace with a default VAT rate.",
+      "source": "opencart",
+      "defaultVatRatePercent": 19.0,
+      "order": {
+        "taxStatus": "tax-free",
+        "currency": "EUR",
+        "lines": [
+          {"quantity": 1, "unitPriceGross": 100.0, "unitPriceNet": 100.0}
+        ],
+        "otherLines": [],
+        "shippingGross": 12.0,
+        "shippingNet": 12.0,
+        "grossTotal": 112.0,
+        "netTotal": 112.0,
+        "taxTotal": 0.0,
+        "merchandiseGross": 100.0,
+        "merchandiseNet": 100.0
+      },
+      "payloads": {
+        "gross_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 112.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "valueBasis": "gross_total"},
+            "expected": {"basis": "gross_total", "gross": 112.0, "tax": 0.0, "netShippingCharged": null, "merchandiseInLineTerms": 100.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 112.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "valueBasis": "gross_total", "taxesIncluded": true, "grossTotal": 112.0, "shippingNet": 12.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_total", "gross": 112.0, "tax": 0.0, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          }
+        },
+        "gross_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 100.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "valueBasis": "gross_excl_shipping"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 112.0, "tax": 0.0, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 100.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "valueBasis": "gross_excl_shipping", "taxesIncluded": true, "grossTotal": 112.0, "shippingNet": 12.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 112.0, "tax": 0.0, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          }
+        },
+        "net_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 112.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "valueBasis": "net_total"},
+            "expected": {"basis": "net_total", "gross": 112.0, "tax": 0.0, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 112.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "valueBasis": "net_total", "taxesIncluded": false, "grossTotal": 112.0, "shippingNet": 12.0, "linePriceBasis": "net"},
+            "expected": {"basis": "net_total", "gross": 112.0, "tax": 0.0, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          }
+        },
+        "net_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 100.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "valueBasis": "net_excl_shipping"},
+            "expected": {"basis": "net_excl_shipping", "gross": 112.0, "tax": 0.0, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 100.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 0.0, "shipping": 12.0, "valueBasis": "net_excl_shipping", "taxesIncluded": false, "grossTotal": 112.0, "shippingNet": 12.0, "linePriceBasis": "net"},
+            "expected": {"basis": "net_excl_shipping", "gross": 112.0, "tax": 0.0, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          }
+        }
+      }
+    },
+    {
+      "id": "shopware-product-set",
+      "description": "A set of 108.10 whose parts are sent at price 0, next to a product with a price.",
+      "source": "shopware",
+      "defaultVatRatePercent": 8.1,
+      "order": {
+        "taxStatus": "gross",
+        "currency": "CHF",
+        "lines": [
+          {"quantity": 1, "unitPriceGross": 0.0, "unitPriceNet": 0.0},
+          {"quantity": 2, "unitPriceGross": 0.0, "unitPriceNet": 0.0},
+          {"quantity": 1, "unitPriceGross": 54.05, "unitPriceNet": 50.0}
+        ],
+        "otherLines": [
+          {"type": "product_set", "gross": 108.1, "net": 100.0}
+        ],
+        "shippingGross": 7.9,
+        "shippingNet": 7.31,
+        "grossTotal": 170.05,
+        "netTotal": 157.31,
+        "taxTotal": 12.74,
+        "merchandiseGross": 162.15,
+        "merchandiseNet": 150.0
+      },
+      "payloads": {
+        "gross_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 170.05, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}, {"quantity": 2, "price": 0.0}, {"quantity": 1, "price": 54.05}], "tax": 12.74, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "gross_total"},
+            "expected": {"basis": "gross_total", "gross": 170.05, "tax": 12.74, "netShippingCharged": null, "merchandiseInLineTerms": 162.15, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 170.05, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}, {"quantity": 2, "price": 0.0}, {"quantity": 1, "price": 54.05}], "tax": 12.74, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "gross_total", "grossTotal": 170.05, "shippingNet": 7.31, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_total", "gross": 170.05, "tax": 12.74, "netShippingCharged": 7.31, "merchandiseInLineTerms": 162.15, "derivations": []}
+          }
+        },
+        "gross_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 162.15, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}, {"quantity": 2, "price": 0.0}, {"quantity": 1, "price": 54.05}], "tax": 12.74, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "gross_excl_shipping"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 170.05, "tax": 12.74, "netShippingCharged": 7.31, "merchandiseInLineTerms": 162.15, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 162.15, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}, {"quantity": 2, "price": 0.0}, {"quantity": 1, "price": 54.05}], "tax": 12.74, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "gross_excl_shipping", "grossTotal": 170.05, "shippingNet": 7.31, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 170.05, "tax": 12.74, "netShippingCharged": 7.31, "merchandiseInLineTerms": 162.15, "derivations": []}
+          }
+        },
+        "net_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 157.31, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}, {"quantity": 2, "price": 0.0}, {"quantity": 1, "price": 54.05}], "tax": 12.74, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "net_total"},
+            "expected": {"basis": "net_total", "gross": 170.05, "tax": 12.74, "netShippingCharged": 7.31, "merchandiseInLineTerms": 162.15, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 157.31, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}, {"quantity": 2, "price": 0.0}, {"quantity": 1, "price": 54.05}], "tax": 12.74, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "net_total", "grossTotal": 170.05, "shippingNet": 7.31, "linePriceBasis": "gross"},
+            "expected": {"basis": "net_total", "gross": 170.05, "tax": 12.74, "netShippingCharged": 7.31, "merchandiseInLineTerms": 162.15, "derivations": []}
+          }
+        },
+        "net_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 150.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}, {"quantity": 2, "price": 0.0}, {"quantity": 1, "price": 54.05}], "tax": 12.74, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "net_excl_shipping"},
+            "expected": {"basis": "net_excl_shipping", "gross": 170.05, "tax": 12.74, "netShippingCharged": 7.31, "merchandiseInLineTerms": 162.15, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 150.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}, {"quantity": 2, "price": 0.0}, {"quantity": 1, "price": 54.05}], "tax": 12.74, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "net_excl_shipping", "grossTotal": 170.05, "shippingNet": 7.31, "linePriceBasis": "gross"},
+            "expected": {"basis": "net_excl_shipping", "gross": 170.05, "tax": 12.74, "netShippingCharged": 7.31, "merchandiseInLineTerms": 162.15, "derivations": []}
+          }
+        }
+      }
+    },
+    {
+      "id": "shopware-discount-free-shipping",
+      "description": "An order discount and free shipping.",
+      "source": "shopware",
+      "defaultVatRatePercent": 8.1,
+      "order": {
+        "taxStatus": "gross",
+        "currency": "CHF",
+        "lines": [
+          {"quantity": 1, "unitPriceGross": 108.1, "unitPriceNet": 100.0}
+        ],
+        "otherLines": [
+          {"type": "discount", "gross": -10.81, "net": -10.0}
+        ],
+        "shippingGross": 0.0,
+        "shippingNet": 0.0,
+        "grossTotal": 97.29,
+        "netTotal": 90.0,
+        "taxTotal": 7.29,
+        "merchandiseGross": 97.29,
+        "merchandiseNet": 90.0
+      },
+      "payloads": {
+        "gross_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 97.29, "currency": "CHF"}, "products": [{"quantity": 1, "price": 108.1}], "tax": 7.29, "shipping": 0.0, "taxesIncluded": true, "valueBasis": "gross_total"},
+            "expected": {"basis": "gross_total", "gross": 97.29, "tax": 7.29, "netShippingCharged": null, "merchandiseInLineTerms": 97.29, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 97.29, "currency": "CHF"}, "products": [{"quantity": 1, "price": 108.1}], "tax": 7.29, "shipping": 0.0, "taxesIncluded": true, "valueBasis": "gross_total", "grossTotal": 97.29, "shippingNet": 0.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_total", "gross": 97.29, "tax": 7.29, "netShippingCharged": 0.0, "merchandiseInLineTerms": 97.29, "derivations": []}
+          }
+        },
+        "gross_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 97.29, "currency": "CHF"}, "products": [{"quantity": 1, "price": 108.1}], "tax": 7.29, "shipping": 0.0, "taxesIncluded": true, "valueBasis": "gross_excl_shipping"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 97.29, "tax": 7.29, "netShippingCharged": 0.0, "merchandiseInLineTerms": 97.29, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 97.29, "currency": "CHF"}, "products": [{"quantity": 1, "price": 108.1}], "tax": 7.29, "shipping": 0.0, "taxesIncluded": true, "valueBasis": "gross_excl_shipping", "grossTotal": 97.29, "shippingNet": 0.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 97.29, "tax": 7.29, "netShippingCharged": 0.0, "merchandiseInLineTerms": 97.29, "derivations": []}
+          }
+        },
+        "net_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 90.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 108.1}], "tax": 7.29, "shipping": 0.0, "taxesIncluded": true, "valueBasis": "net_total"},
+            "expected": {"basis": "net_total", "gross": 97.29, "tax": 7.29, "netShippingCharged": 0.0, "merchandiseInLineTerms": 97.29, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 90.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 108.1}], "tax": 7.29, "shipping": 0.0, "taxesIncluded": true, "valueBasis": "net_total", "grossTotal": 97.29, "shippingNet": 0.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "net_total", "gross": 97.29, "tax": 7.29, "netShippingCharged": 0.0, "merchandiseInLineTerms": 97.29, "derivations": []}
+          }
+        },
+        "net_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 90.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 108.1}], "tax": 7.29, "shipping": 0.0, "taxesIncluded": true, "valueBasis": "net_excl_shipping"},
+            "expected": {"basis": "net_excl_shipping", "gross": 97.29, "tax": 7.29, "netShippingCharged": 0.0, "merchandiseInLineTerms": 97.29, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 90.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 108.1}], "tax": 7.29, "shipping": 0.0, "taxesIncluded": true, "valueBasis": "net_excl_shipping", "grossTotal": 97.29, "shippingNet": 0.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "net_excl_shipping", "gross": 97.29, "tax": 7.29, "netShippingCharged": 0.0, "merchandiseInLineTerms": 97.29, "derivations": []}
+          }
+        }
+      }
+    },
+    {
+      "id": "prestashop-discount-free-shipping",
+      "description": "An order discount and free shipping.",
+      "source": "prestashop",
+      "defaultVatRatePercent": 8.1,
+      "order": {
+        "taxStatus": "gross",
+        "currency": "CHF",
+        "lines": [
+          {"quantity": 1, "unitPriceGross": 108.1, "unitPriceNet": 100.0}
+        ],
+        "otherLines": [
+          {"type": "discount", "gross": -10.81, "net": -10.0}
+        ],
+        "shippingGross": 0.0,
+        "shippingNet": 0.0,
+        "grossTotal": 97.29,
+        "netTotal": 90.0,
+        "taxTotal": 7.29,
+        "merchandiseGross": 97.29,
+        "merchandiseNet": 90.0
+      },
+      "payloads": {
+        "gross_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 97.29, "currency": "CHF"}, "products": [{"quantity": 1, "price": 108.1}], "tax": 7.29, "shipping": 0.0, "valueBasis": "gross_total"},
+            "expected": {"basis": "gross_total", "gross": 97.29, "tax": 7.29, "netShippingCharged": null, "merchandiseInLineTerms": 97.29, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 97.29, "currency": "CHF"}, "products": [{"quantity": 1, "price": 108.1}], "tax": 7.29, "shipping": 0.0, "valueBasis": "gross_total", "taxesIncluded": true, "grossTotal": 97.29, "shippingNet": 0.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_total", "gross": 97.29, "tax": 7.29, "netShippingCharged": 0.0, "merchandiseInLineTerms": 97.29, "derivations": []}
+          }
+        },
+        "gross_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 97.29, "currency": "CHF"}, "products": [{"quantity": 1, "price": 108.1}], "tax": 7.29, "shipping": 0.0, "valueBasis": "gross_excl_shipping"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 97.29, "tax": 7.29, "netShippingCharged": 0.0, "merchandiseInLineTerms": 97.29, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 97.29, "currency": "CHF"}, "products": [{"quantity": 1, "price": 108.1}], "tax": 7.29, "shipping": 0.0, "valueBasis": "gross_excl_shipping", "taxesIncluded": true, "grossTotal": 97.29, "shippingNet": 0.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 97.29, "tax": 7.29, "netShippingCharged": 0.0, "merchandiseInLineTerms": 97.29, "derivations": []}
+          }
+        },
+        "net_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 90.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 7.29, "shipping": 0.0, "valueBasis": "net_total"},
+            "expected": {"basis": "net_total", "gross": 97.29, "tax": 7.29, "netShippingCharged": 0.0, "merchandiseInLineTerms": 90.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 90.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 7.29, "shipping": 0.0, "valueBasis": "net_total", "taxesIncluded": false, "grossTotal": 97.29, "shippingNet": 0.0, "linePriceBasis": "net"},
+            "expected": {"basis": "net_total", "gross": 97.29, "tax": 7.29, "netShippingCharged": 0.0, "merchandiseInLineTerms": 90.0, "derivations": []}
+          }
+        },
+        "net_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 90.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 7.29, "shipping": 0.0, "valueBasis": "net_excl_shipping"},
+            "expected": {"basis": "net_excl_shipping", "gross": 97.29, "tax": 7.29, "netShippingCharged": 0.0, "merchandiseInLineTerms": 90.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 90.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 7.29, "shipping": 0.0, "valueBasis": "net_excl_shipping", "taxesIncluded": false, "grossTotal": 97.29, "shippingNet": 0.0, "linePriceBasis": "net"},
+            "expected": {"basis": "net_excl_shipping", "gross": 97.29, "tax": 7.29, "netShippingCharged": 0.0, "merchandiseInLineTerms": 90.0, "derivations": []}
+          }
+        }
+      }
+    },
+    {
+      "id": "opencart-discount-free-shipping",
+      "description": "An order discount and free shipping.",
+      "source": "opencart",
+      "defaultVatRatePercent": 8.1,
+      "order": {
+        "taxStatus": "gross",
+        "currency": "CHF",
+        "lines": [
+          {"quantity": 1, "unitPriceGross": 108.1, "unitPriceNet": 100.0}
+        ],
+        "otherLines": [
+          {"type": "discount", "gross": -10.81, "net": -10.0}
+        ],
+        "shippingGross": 0.0,
+        "shippingNet": 0.0,
+        "grossTotal": 97.29,
+        "netTotal": 90.0,
+        "taxTotal": 7.29,
+        "merchandiseGross": 97.29,
+        "merchandiseNet": 90.0
+      },
+      "payloads": {
+        "gross_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 97.29, "currency": "CHF"}, "products": [{"quantity": 1, "price": 108.1}], "tax": 7.29, "shipping": 0.0, "valueBasis": "gross_total"},
+            "expected": {"basis": "gross_total", "gross": 97.29, "tax": 7.29, "netShippingCharged": null, "merchandiseInLineTerms": 97.29, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 97.29, "currency": "CHF"}, "products": [{"quantity": 1, "price": 108.1}], "tax": 7.29, "shipping": 0.0, "valueBasis": "gross_total", "taxesIncluded": true, "grossTotal": 97.29, "shippingNet": 0.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_total", "gross": 97.29, "tax": 7.29, "netShippingCharged": 0.0, "merchandiseInLineTerms": 97.29, "derivations": []}
+          }
+        },
+        "gross_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 97.29, "currency": "CHF"}, "products": [{"quantity": 1, "price": 108.1}], "tax": 7.29, "shipping": 0.0, "valueBasis": "gross_excl_shipping"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 97.29, "tax": 7.29, "netShippingCharged": 0.0, "merchandiseInLineTerms": 97.29, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 97.29, "currency": "CHF"}, "products": [{"quantity": 1, "price": 108.1}], "tax": 7.29, "shipping": 0.0, "valueBasis": "gross_excl_shipping", "taxesIncluded": true, "grossTotal": 97.29, "shippingNet": 0.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 97.29, "tax": 7.29, "netShippingCharged": 0.0, "merchandiseInLineTerms": 97.29, "derivations": []}
+          }
+        },
+        "net_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 90.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 7.29, "shipping": 0.0, "valueBasis": "net_total"},
+            "expected": {"basis": "net_total", "gross": 97.29, "tax": 7.29, "netShippingCharged": 0.0, "merchandiseInLineTerms": 90.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 90.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 7.29, "shipping": 0.0, "valueBasis": "net_total", "taxesIncluded": false, "grossTotal": 97.29, "shippingNet": 0.0, "linePriceBasis": "net"},
+            "expected": {"basis": "net_total", "gross": 97.29, "tax": 7.29, "netShippingCharged": 0.0, "merchandiseInLineTerms": 90.0, "derivations": []}
+          }
+        },
+        "net_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 90.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 7.29, "shipping": 0.0, "valueBasis": "net_excl_shipping"},
+            "expected": {"basis": "net_excl_shipping", "gross": 97.29, "tax": 7.29, "netShippingCharged": 0.0, "merchandiseInLineTerms": 90.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 90.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 100.0}], "tax": 7.29, "shipping": 0.0, "valueBasis": "net_excl_shipping", "taxesIncluded": false, "grossTotal": 97.29, "shippingNet": 0.0, "linePriceBasis": "net"},
+            "expected": {"basis": "net_excl_shipping", "gross": 97.29, "tax": 7.29, "netShippingCharged": 0.0, "merchandiseInLineTerms": 90.0, "derivations": []}
+          }
+        }
+      }
+    },
+    {
+      "id": "shopware-free-item-paid-shipping",
+      "description": "A free item: the goods are worth 0 and only shipping was paid.",
+      "source": "shopware",
+      "defaultVatRatePercent": 8.1,
+      "order": {
+        "taxStatus": "gross",
+        "currency": "CHF",
+        "lines": [
+          {"quantity": 1, "unitPriceGross": 0.0, "unitPriceNet": 0.0}
+        ],
+        "otherLines": [],
+        "shippingGross": 7.9,
+        "shippingNet": 7.31,
+        "grossTotal": 7.9,
+        "netTotal": 7.31,
+        "taxTotal": 0.59,
+        "merchandiseGross": 0.0,
+        "merchandiseNet": 0.0
+      },
+      "payloads": {
+        "gross_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 7.9, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "gross_total"},
+            "expected": {"basis": "gross_total", "gross": 7.9, "tax": 0.59, "netShippingCharged": null, "merchandiseInLineTerms": 0.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 7.9, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "gross_total", "grossTotal": 7.9, "shippingNet": 7.31, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_total", "gross": 7.9, "tax": 0.59, "netShippingCharged": 7.31, "merchandiseInLineTerms": 0.0, "derivations": []}
+          }
+        },
+        "gross_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 0.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "gross_excl_shipping"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 7.9, "tax": 0.59, "netShippingCharged": 7.31, "merchandiseInLineTerms": 0.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 0.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "gross_excl_shipping", "grossTotal": 7.9, "shippingNet": 7.31, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 7.9, "tax": 0.59, "netShippingCharged": 7.31, "merchandiseInLineTerms": 0.0, "derivations": []}
+          }
+        },
+        "net_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 7.31, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "net_total"},
+            "expected": {"basis": "net_total", "gross": 7.9, "tax": 0.59, "netShippingCharged": 7.31, "merchandiseInLineTerms": 0.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 7.31, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "net_total", "grossTotal": 7.9, "shippingNet": 7.31, "linePriceBasis": "gross"},
+            "expected": {"basis": "net_total", "gross": 7.9, "tax": 0.59, "netShippingCharged": 7.31, "merchandiseInLineTerms": 0.0, "derivations": []}
+          }
+        },
+        "net_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 0.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "net_excl_shipping"},
+            "expected": {"basis": "net_excl_shipping", "gross": 7.9, "tax": 0.59, "netShippingCharged": 7.31, "merchandiseInLineTerms": 0.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 0.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "taxesIncluded": true, "valueBasis": "net_excl_shipping", "grossTotal": 7.9, "shippingNet": 7.31, "linePriceBasis": "gross"},
+            "expected": {"basis": "net_excl_shipping", "gross": 7.9, "tax": 0.59, "netShippingCharged": 7.31, "merchandiseInLineTerms": 0.0, "derivations": []}
+          }
+        }
+      }
+    },
+    {
+      "id": "prestashop-free-item-paid-shipping",
+      "description": "A free item: the goods are worth 0 and only shipping was paid.",
+      "source": "prestashop",
+      "defaultVatRatePercent": 8.1,
+      "order": {
+        "taxStatus": "gross",
+        "currency": "CHF",
+        "lines": [
+          {"quantity": 1, "unitPriceGross": 0.0, "unitPriceNet": 0.0}
+        ],
+        "otherLines": [],
+        "shippingGross": 7.9,
+        "shippingNet": 7.31,
+        "grossTotal": 7.9,
+        "netTotal": 7.31,
+        "taxTotal": 0.59,
+        "merchandiseGross": 0.0,
+        "merchandiseNet": 0.0
+      },
+      "payloads": {
+        "gross_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 7.9, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "valueBasis": "gross_total"},
+            "expected": {"basis": "gross_total", "gross": 7.9, "tax": 0.59, "netShippingCharged": null, "merchandiseInLineTerms": 0.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 7.9, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "valueBasis": "gross_total", "taxesIncluded": true, "grossTotal": 7.9, "shippingNet": 7.31, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_total", "gross": 7.9, "tax": 0.59, "netShippingCharged": 7.31, "merchandiseInLineTerms": 0.0, "derivations": []}
+          }
+        },
+        "gross_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 0.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "valueBasis": "gross_excl_shipping"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 7.9, "tax": 0.59, "netShippingCharged": 7.31, "merchandiseInLineTerms": 0.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 0.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "valueBasis": "gross_excl_shipping", "taxesIncluded": true, "grossTotal": 7.9, "shippingNet": 7.31, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 7.9, "tax": 0.59, "netShippingCharged": 7.31, "merchandiseInLineTerms": 0.0, "derivations": []}
+          }
+        },
+        "net_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 7.31, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "valueBasis": "net_total"},
+            "expected": {"basis": "net_total", "gross": 7.9, "tax": 0.59, "netShippingCharged": 7.31, "merchandiseInLineTerms": 0.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 7.31, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "valueBasis": "net_total", "taxesIncluded": false, "grossTotal": 7.9, "shippingNet": 7.31, "linePriceBasis": "net"},
+            "expected": {"basis": "net_total", "gross": 7.9, "tax": 0.59, "netShippingCharged": 7.31, "merchandiseInLineTerms": 0.0, "derivations": []}
+          }
+        },
+        "net_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 0.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "valueBasis": "net_excl_shipping"},
+            "expected": {"basis": "net_excl_shipping", "gross": 7.9, "tax": 0.59, "netShippingCharged": 7.31, "merchandiseInLineTerms": 0.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 0.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "valueBasis": "net_excl_shipping", "taxesIncluded": false, "grossTotal": 7.9, "shippingNet": 7.31, "linePriceBasis": "net"},
+            "expected": {"basis": "net_excl_shipping", "gross": 7.9, "tax": 0.59, "netShippingCharged": 7.31, "merchandiseInLineTerms": 0.0, "derivations": []}
+          }
+        }
+      }
+    },
+    {
+      "id": "opencart-free-item-paid-shipping",
+      "description": "A free item: the goods are worth 0 and only shipping was paid.",
+      "source": "opencart",
+      "defaultVatRatePercent": 8.1,
+      "order": {
+        "taxStatus": "gross",
+        "currency": "CHF",
+        "lines": [
+          {"quantity": 1, "unitPriceGross": 0.0, "unitPriceNet": 0.0}
+        ],
+        "otherLines": [],
+        "shippingGross": 7.9,
+        "shippingNet": 7.31,
+        "grossTotal": 7.9,
+        "netTotal": 7.31,
+        "taxTotal": 0.59,
+        "merchandiseGross": 0.0,
+        "merchandiseNet": 0.0
+      },
+      "payloads": {
+        "gross_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 7.9, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "valueBasis": "gross_total"},
+            "expected": {"basis": "gross_total", "gross": 7.9, "tax": 0.59, "netShippingCharged": null, "merchandiseInLineTerms": 0.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 7.9, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "valueBasis": "gross_total", "taxesIncluded": true, "grossTotal": 7.9, "shippingNet": 7.31, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_total", "gross": 7.9, "tax": 0.59, "netShippingCharged": 7.31, "merchandiseInLineTerms": 0.0, "derivations": []}
+          }
+        },
+        "gross_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 0.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "valueBasis": "gross_excl_shipping"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 7.9, "tax": 0.59, "netShippingCharged": 7.31, "merchandiseInLineTerms": 0.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 0.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "valueBasis": "gross_excl_shipping", "taxesIncluded": true, "grossTotal": 7.9, "shippingNet": 7.31, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 7.9, "tax": 0.59, "netShippingCharged": 7.31, "merchandiseInLineTerms": 0.0, "derivations": []}
+          }
+        },
+        "net_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 7.31, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "valueBasis": "net_total"},
+            "expected": {"basis": "net_total", "gross": 7.9, "tax": 0.59, "netShippingCharged": 7.31, "merchandiseInLineTerms": 0.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 7.31, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "valueBasis": "net_total", "taxesIncluded": false, "grossTotal": 7.9, "shippingNet": 7.31, "linePriceBasis": "net"},
+            "expected": {"basis": "net_total", "gross": 7.9, "tax": 0.59, "netShippingCharged": 7.31, "merchandiseInLineTerms": 0.0, "derivations": []}
+          }
+        },
+        "net_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 0.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "valueBasis": "net_excl_shipping"},
+            "expected": {"basis": "net_excl_shipping", "gross": 7.9, "tax": 0.59, "netShippingCharged": 7.31, "merchandiseInLineTerms": 0.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 0.0, "currency": "CHF"}, "products": [{"quantity": 1, "price": 0.0}], "tax": 0.59, "shipping": 7.9, "valueBasis": "net_excl_shipping", "taxesIncluded": false, "grossTotal": 7.9, "shippingNet": 7.31, "linePriceBasis": "net"},
+            "expected": {"basis": "net_excl_shipping", "gross": 7.9, "tax": 0.59, "netShippingCharged": 7.31, "merchandiseInLineTerms": 0.0, "derivations": []}
+          }
+        }
+      }
+    },
+    {
+      "id": "shopware-no-default-vat",
+      "description": "The workspace has no VAT rate: shipping is split at the average rate of the order.",
+      "source": "shopware",
+      "defaultVatRatePercent": null,
+      "order": {
+        "taxStatus": "gross",
+        "currency": "EUR",
+        "lines": [
+          {"quantity": 2, "unitPriceGross": 59.5, "unitPriceNet": 50.0},
+          {"quantity": 1, "unitPriceGross": 23.8, "unitPriceNet": 20.0}
+        ],
+        "otherLines": [],
+        "shippingGross": 5.95,
+        "shippingNet": 5.0,
+        "grossTotal": 148.75,
+        "netTotal": 125.0,
+        "taxTotal": 23.75,
+        "merchandiseGross": 142.8,
+        "merchandiseNet": 120.0
+      },
+      "payloads": {
+        "gross_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 148.75, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": true, "valueBasis": "gross_total"},
+            "expected": {"basis": "gross_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": null, "merchandiseInLineTerms": 142.8, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 148.75, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": true, "valueBasis": "gross_total", "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          }
+        },
+        "gross_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 142.8, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": true, "valueBasis": "gross_excl_shipping"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": ["shipping_net_average_rate"]}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 142.8, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": true, "valueBasis": "gross_excl_shipping", "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          }
+        },
+        "net_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 125.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": true, "valueBasis": "net_total"},
+            "expected": {"basis": "net_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": ["shipping_net_average_rate"]}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 125.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": true, "valueBasis": "net_total", "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "net_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          }
+        },
+        "net_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 120.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": true, "valueBasis": "net_excl_shipping"},
+            "expected": {"basis": "net_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": ["shipping_net_average_rate"]}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 120.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": true, "valueBasis": "net_excl_shipping", "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "net_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          }
+        }
+      }
+    },
+    {
+      "id": "shopware-net-tax-status-no-default-vat",
+      "description": "Net line prices and no VAT rate in the workspace.",
+      "source": "shopware",
+      "defaultVatRatePercent": null,
+      "order": {
+        "taxStatus": "net",
+        "currency": "EUR",
+        "lines": [
+          {"quantity": 2, "unitPriceGross": 59.5, "unitPriceNet": 50.0},
+          {"quantity": 1, "unitPriceGross": 23.8, "unitPriceNet": 20.0}
+        ],
+        "otherLines": [],
+        "shippingGross": 5.95,
+        "shippingNet": 5.0,
+        "grossTotal": 148.75,
+        "netTotal": 125.0,
+        "taxTotal": 23.75,
+        "merchandiseGross": 142.8,
+        "merchandiseNet": 120.0
+      },
+      "payloads": {
+        "gross_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 148.75, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": false, "valueBasis": "gross_total"},
+            "expected": {"basis": "gross_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": null, "merchandiseInLineTerms": 120.0, "derivations": ["shipping_net_average_rate"]}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 148.75, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": false, "valueBasis": "gross_total", "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "net"},
+            "expected": {"basis": "gross_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": []}
+          }
+        },
+        "gross_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 142.8, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": false, "valueBasis": "gross_excl_shipping"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": ["shipping_net_average_rate"]}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 142.8, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": false, "valueBasis": "gross_excl_shipping", "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "net"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": []}
+          }
+        },
+        "net_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 125.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": false, "valueBasis": "net_total"},
+            "expected": {"basis": "net_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": ["shipping_net_average_rate"]}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 125.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": false, "valueBasis": "net_total", "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "net"},
+            "expected": {"basis": "net_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": []}
+          }
+        },
+        "net_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 120.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": false, "valueBasis": "net_excl_shipping"},
+            "expected": {"basis": "net_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": ["shipping_net_average_rate"]}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 120.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 50.0}, {"quantity": 1, "price": 20.0}], "tax": 23.75, "shipping": 5.95, "taxesIncluded": false, "valueBasis": "net_excl_shipping", "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "net"},
+            "expected": {"basis": "net_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": []}
+          }
+        }
+      }
+    },
+    {
+      "id": "api-tax-not-sent",
+      "description": "The merchant states no tax: it follows from the default VAT rate.",
+      "source": null,
+      "defaultVatRatePercent": 19.0,
+      "order": {
+        "taxStatus": "gross",
+        "currency": "EUR",
+        "lines": [
+          {"quantity": 2, "unitPriceGross": 59.5, "unitPriceNet": 50.0},
+          {"quantity": 1, "unitPriceGross": 23.8, "unitPriceNet": 20.0}
+        ],
+        "otherLines": [],
+        "shippingGross": 5.95,
+        "shippingNet": 5.0,
+        "grossTotal": 148.75,
+        "netTotal": 125.0,
+        "taxTotal": 23.75,
+        "merchandiseGross": 142.8,
+        "merchandiseNet": 120.0
+      },
+      "payloads": {
+        "gross_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 148.75, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "shipping": 5.95, "valueBasis": "gross_total"},
+            "expected": {"basis": "gross_total", "gross": 148.75, "tax": null, "netShippingCharged": null, "merchandiseInLineTerms": 142.8, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 148.75, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "shipping": 5.95, "valueBasis": "gross_total", "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_total", "gross": 148.75, "tax": null, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          }
+        },
+        "gross_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 142.8, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "shipping": 5.95, "valueBasis": "gross_excl_shipping"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 148.75, "tax": null, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 142.8, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "shipping": 5.95, "valueBasis": "gross_excl_shipping", "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 148.75, "tax": null, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          }
+        },
+        "net_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 125.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "shipping": 5.95, "valueBasis": "net_total"},
+            "expected": {"basis": "net_total", "gross": 148.75, "tax": null, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 125.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "shipping": 5.95, "valueBasis": "net_total", "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "net_total", "gross": 148.75, "tax": null, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          }
+        },
+        "net_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 120.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "shipping": 5.95, "valueBasis": "net_excl_shipping"},
+            "expected": {"basis": "net_excl_shipping", "gross": 148.75, "tax": null, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 120.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "shipping": 5.95, "valueBasis": "net_excl_shipping", "grossTotal": 148.75, "shippingNet": 5.0, "linePriceBasis": "gross"},
+            "expected": {"basis": "net_excl_shipping", "gross": 148.75, "tax": null, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+          }
+        }
+      }
+    },
+    {
+      "id": "api-prices-without-tax",
+      "description": "The merchant states no tax and that the prices do not include any.",
+      "source": null,
+      "defaultVatRatePercent": 19.0,
+      "order": {
+        "taxStatus": "tax-free",
+        "currency": "EUR",
+        "lines": [
+          {"quantity": 1, "unitPriceGross": 100.0, "unitPriceNet": 100.0}
+        ],
+        "otherLines": [],
+        "shippingGross": 12.0,
+        "shippingNet": 12.0,
+        "grossTotal": 112.0,
+        "netTotal": 112.0,
+        "taxTotal": 0.0,
+        "merchandiseGross": 100.0,
+        "merchandiseNet": 100.0
+      },
+      "payloads": {
+        "gross_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 112.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "shipping": 12.0, "taxesIncluded": false, "valueBasis": "gross_total"},
+            "expected": {"basis": "gross_total", "gross": 112.0, "tax": null, "netShippingCharged": null, "merchandiseInLineTerms": 100.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 112.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "shipping": 12.0, "taxesIncluded": false, "valueBasis": "gross_total", "grossTotal": 112.0, "shippingNet": 12.0, "linePriceBasis": "net"},
+            "expected": {"basis": "gross_total", "gross": 112.0, "tax": null, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          }
+        },
+        "gross_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 100.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "shipping": 12.0, "taxesIncluded": false, "valueBasis": "gross_excl_shipping"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 112.0, "tax": null, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 100.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "shipping": 12.0, "taxesIncluded": false, "valueBasis": "gross_excl_shipping", "grossTotal": 112.0, "shippingNet": 12.0, "linePriceBasis": "net"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 112.0, "tax": null, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          }
+        },
+        "net_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 112.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "shipping": 12.0, "taxesIncluded": false, "valueBasis": "net_total"},
+            "expected": {"basis": "net_total", "gross": 112.0, "tax": null, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 112.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "shipping": 12.0, "taxesIncluded": false, "valueBasis": "net_total", "grossTotal": 112.0, "shippingNet": 12.0, "linePriceBasis": "net"},
+            "expected": {"basis": "net_total", "gross": 112.0, "tax": null, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          }
+        },
+        "net_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 100.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "shipping": 12.0, "taxesIncluded": false, "valueBasis": "net_excl_shipping"},
+            "expected": {"basis": "net_excl_shipping", "gross": 112.0, "tax": null, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 100.0, "currency": "EUR"}, "products": [{"quantity": 1, "price": 100.0}], "shipping": 12.0, "taxesIncluded": false, "valueBasis": "net_excl_shipping", "grossTotal": 112.0, "shippingNet": 12.0, "linePriceBasis": "net"},
+            "expected": {"basis": "net_excl_shipping", "gross": 112.0, "tax": null, "netShippingCharged": 12.0, "merchandiseInLineTerms": 100.0, "derivations": []}
+          }
+        }
+      }
+    },
+    {
+      "id": "api-shipping-not-sent",
+      "description": "The merchant states no shipping: the goods value stays unknown.",
+      "source": null,
+      "defaultVatRatePercent": 19.0,
+      "order": {
+        "taxStatus": "gross",
+        "currency": "EUR",
+        "lines": [
+          {"quantity": 2, "unitPriceGross": 59.5, "unitPriceNet": 50.0},
+          {"quantity": 1, "unitPriceGross": 23.8, "unitPriceNet": 20.0}
+        ],
+        "otherLines": [],
+        "shippingGross": 0.0,
+        "shippingNet": 0.0,
+        "grossTotal": 142.8,
+        "netTotal": 120.0,
+        "taxTotal": 22.8,
+        "merchandiseGross": 142.8,
+        "merchandiseNet": 120.0
+      },
+      "payloads": {
+        "gross_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 142.8, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 22.8, "valueBasis": "gross_total"},
+            "expected": {"basis": "gross_total", "gross": 142.8, "tax": 22.8, "netShippingCharged": null, "merchandiseInLineTerms": null, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 142.8, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 22.8, "valueBasis": "gross_total", "grossTotal": 142.8, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_total", "gross": 142.8, "tax": 22.8, "netShippingCharged": null, "merchandiseInLineTerms": null, "derivations": []}
+          }
+        },
+        "gross_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 142.8, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 22.8, "valueBasis": "gross_excl_shipping"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 142.8, "tax": 22.8, "netShippingCharged": 0.0, "merchandiseInLineTerms": null, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 142.8, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 22.8, "valueBasis": "gross_excl_shipping", "grossTotal": 142.8, "linePriceBasis": "gross"},
+            "expected": {"basis": "gross_excl_shipping", "gross": 142.8, "tax": 22.8, "netShippingCharged": null, "merchandiseInLineTerms": null, "derivations": []}
+          }
+        },
+        "net_total": {
+          "legacy": {
+            "data": {"revenue": {"amount": 120.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 22.8, "valueBasis": "net_total"},
+            "expected": {"basis": "net_total", "gross": 142.8, "tax": 22.8, "netShippingCharged": 0.0, "merchandiseInLineTerms": null, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 120.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 22.8, "valueBasis": "net_total", "grossTotal": 142.8, "linePriceBasis": "gross"},
+            "expected": {"basis": "net_total", "gross": 142.8, "tax": 22.8, "netShippingCharged": null, "merchandiseInLineTerms": null, "derivations": []}
+          }
+        },
+        "net_excl_shipping": {
+          "legacy": {
+            "data": {"revenue": {"amount": 120.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 22.8, "valueBasis": "net_excl_shipping"},
+            "expected": {"basis": "net_excl_shipping", "gross": 142.8, "tax": 22.8, "netShippingCharged": 0.0, "merchandiseInLineTerms": null, "derivations": []}
+          },
+          "explicit": {
+            "data": {"revenue": {"amount": 120.0, "currency": "EUR"}, "products": [{"quantity": 2, "price": 59.5}, {"quantity": 1, "price": 23.8}], "tax": 22.8, "valueBasis": "net_excl_shipping", "grossTotal": 142.8, "linePriceBasis": "gross"},
+            "expected": {"basis": "net_excl_shipping", "gross": 142.8, "tax": 22.8, "netShippingCharged": null, "merchandiseInLineTerms": null, "derivations": []}
+          }
+        }
+      }
+    }
+  ],
+  "edgeCases": [
+    {
+      "id": "no-basis",
+      "description": "No basis at all: the revenue is the gross total.",
+      "source": null,
+      "defaultVatRatePercent": 19.0,
+      "data": {"revenue": {"amount": 148.75, "currency": "EUR"}, "tax": 23.75, "shipping": 5.95},
+      "expected": {"basis": "gross_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": null, "merchandiseInLineTerms": 142.8, "derivations": []}
+    },
+    {
+      "id": "unknown-basis",
+      "description": "A basis nobody defined is read as the gross total.",
+      "source": null,
+      "defaultVatRatePercent": 19.0,
+      "data": {"revenue": {"amount": 148.75, "currency": "EUR"}, "tax": 23.75, "shipping": 5.95, "valueBasis": "brutto"},
+      "expected": {"basis": "gross_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": null, "merchandiseInLineTerms": 142.8, "derivations": ["basis_unknown"]}
+    },
+    {
+      "id": "gross-total-below-tax",
+      "description": "The stated gross total cannot hold the tax: the revenue is read as the gross total.",
+      "source": null,
+      "defaultVatRatePercent": 19.0,
+      "data": {"revenue": {"amount": 120.0, "currency": "EUR"}, "tax": 23.75, "shipping": 5.95, "valueBasis": "net_excl_shipping", "grossTotal": 10.0},
+      "expected": {"basis": "gross_total", "gross": 120.0, "tax": 23.75, "netShippingCharged": null, "merchandiseInLineTerms": 114.05, "derivations": ["basis_inconsistent"]}
+    },
+    {
+      "id": "revenue-below-tax",
+      "description": "A gross revenue smaller than its tax stays as reported and is flagged.",
+      "source": null,
+      "defaultVatRatePercent": 19.0,
+      "data": {"revenue": {"amount": 10.0, "currency": "EUR"}, "tax": 23.75, "shipping": 0.0, "valueBasis": "gross_total"},
+      "expected": {"basis": "gross_total", "gross": 10.0, "tax": 23.75, "netShippingCharged": null, "merchandiseInLineTerms": 10.0, "derivations": ["basis_inconsistent"]}
+    },
+    {
+      "id": "negative-gross-total",
+      "description": "A negative stated gross total is ignored.",
+      "source": null,
+      "defaultVatRatePercent": 19.0,
+      "data": {"revenue": {"amount": 148.75, "currency": "EUR"}, "tax": 23.75, "shipping": 5.95, "valueBasis": "gross_total", "grossTotal": -148.75},
+      "expected": {"basis": "gross_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": null, "merchandiseInLineTerms": 142.8, "derivations": ["basis_inconsistent"]}
+    },
+    {
+      "id": "only-gross-total",
+      "description": "The gross total without net shipping: shipping VAT at the default rate.",
+      "source": null,
+      "defaultVatRatePercent": 19.0,
+      "data": {"revenue": {"amount": 120.0, "currency": "EUR"}, "tax": 23.75, "shipping": 5.95, "valueBasis": "net_excl_shipping", "grossTotal": 148.75},
+      "expected": {"basis": "net_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+    },
+    {
+      "id": "only-shipping-net",
+      "description": "Net shipping without the gross total: it completes the restored gross.",
+      "source": null,
+      "defaultVatRatePercent": 19.0,
+      "data": {"revenue": {"amount": 120.0, "currency": "EUR"}, "tax": 23.75, "shipping": 5.95, "valueBasis": "net_excl_shipping", "shippingNet": 5.0},
+      "expected": {"basis": "net_excl_shipping", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+    },
+    {
+      "id": "gross-total-basis-with-shipping-net",
+      "description": "Stated net shipping is used with the gross basis too.",
+      "source": null,
+      "defaultVatRatePercent": 19.0,
+      "data": {"revenue": {"amount": 148.75, "currency": "EUR"}, "tax": 23.75, "shipping": 5.95, "valueBasis": "gross_total", "shippingNet": 5.0},
+      "expected": {"basis": "gross_total", "gross": 148.75, "tax": 23.75, "netShippingCharged": 5.0, "merchandiseInLineTerms": 142.8, "derivations": []}
+    },
+    {
+      "id": "nothing-known-net-total",
+      "description": "Neither tax nor a VAT rate: a net total equals the gross total.",
+      "source": null,
+      "defaultVatRatePercent": null,
+      "data": {"revenue": {"amount": 125.0, "currency": "EUR"}, "shipping": 5.0, "valueBasis": "net_total"},
+      "expected": {"basis": "net_total", "gross": 125.0, "tax": null, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": []}
+    },
+    {
+      "id": "nothing-known-net-goods",
+      "description": "Neither tax nor a VAT rate: shipping is added as charged.",
+      "source": null,
+      "defaultVatRatePercent": null,
+      "data": {"revenue": {"amount": 120.0, "currency": "EUR"}, "shipping": 5.0, "valueBasis": "net_excl_shipping"},
+      "expected": {"basis": "net_excl_shipping", "gross": 125.0, "tax": null, "netShippingCharged": 5.0, "merchandiseInLineTerms": 120.0, "derivations": []}
+    },
+    {
+      "id": "free-order",
+      "description": "Nothing was paid and nothing is owed.",
+      "source": null,
+      "defaultVatRatePercent": 19.0,
+      "data": {"revenue": {"amount": 0.0, "currency": "EUR"}, "tax": 0.0, "shipping": 0.0, "valueBasis": "net_excl_shipping"},
+      "expected": {"basis": "net_excl_shipping", "gross": 0.0, "tax": 0.0, "netShippingCharged": 0.0, "merchandiseInLineTerms": 0.0, "derivations": []}
+    }
+  ]
+}

@@ -355,6 +355,10 @@ final class OrderEventNormalizerTest extends TestCase
         self::assertSame(18.7, $payload['data']['tax']);
         self::assertSame(12.3, $payload['data']['shipping']);
         self::assertSame($basis->value, $payload['data']['valueBasis']);
+        self::assertSame(100.0, $payload['data']['grossTotal'], 'what the buyer paid, whatever the basis');
+        self::assertSame(10.0, $payload['data']['shippingNet']);
+        self::assertSame($price === 50.0 ? 'gross' : 'net', $payload['data']['linePriceBasis']);
+        self::assertSame($price === 50.0, $payload['data']['taxesIncluded']);
     }
 
     public function testWithoutSnapshotNothingIsGuessed(): void

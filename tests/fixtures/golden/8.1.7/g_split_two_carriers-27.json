@@ -74,6 +74,10 @@
         "tax": 0.0,
         "shipping": 0.0,
         "valueBasis": "gross_total",
+        "grossTotal": 19.12,
+        "shippingNet": 0.0,
+        "linePriceBasis": "gross",
+        "taxesIncluded": true,
         "paymentInfo": {
             "method": "ps_wirepayment"
         },

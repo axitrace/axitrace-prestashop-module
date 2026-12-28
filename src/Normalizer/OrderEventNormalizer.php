@@ -24,7 +24,8 @@ use Axitrace\PrestaShop\Purchase\PurchaseOrder;
  *     ip, userAgent, pluginVersion, sdkVersion, userId, sessionId, billingCity, billingCountry,
  *     billingZip, billingState,
  *     data: { client: {email, phone, firstName, lastName}, products: [...], revenue, value,
- *             orderNumber, tax, shipping, valueBasis, paymentInfo: {method},
+ *             orderNumber, tax, shipping, valueBasis, grossTotal, shippingNet, linePriceBasis,
+ *             taxesIncluded, paymentInfo: {method},
  *             fbp?, fbc?, ttp?, rdt_uuid?, obref?, <click ids>?, _ga?, ga_session_id?, consent?, url?,
  *             orderReference, cartId, psVersion, phpVersion, trigger, orderStateId } }
  *   products[]: { productId, externalId, variantId, sku, name, quantity, price, currency, brand?,
@@ -39,6 +40,9 @@ use Axitrace\PrestaShop\Purchase\PurchaseOrder;
  *   row per event id within +-24 h of the order time, and a bank wire paid days later must stay
  *   attributed to the visit that led to the order.
  * - `revenue`/`value` follow the configured value basis; `tax` and `shipping` are always gross.
+ * - `grossTotal` (what the buyer paid, shipping included) and `shippingNet` do not depend on the value
+ *   basis: AxiTrace reads the order value from them. `linePriceBasis` and `taxesIncluded` say whether
+ *   the product prices and the value carry tax, which follows the basis.
  * - Browser ids, click ids, consent, IP and user agent come from the attribution snapshot captured
  *   in the buyer's own request (A24); absent keys are omitted, never guessed.
  * - `unitCost` (server purchase only): the NET cost per unit in the order currency
@@ -234,6 +238,10 @@ final class OrderEventNormalizer
         $data['tax'] = self::nonNegative($order->totalPaidTaxIncl - $order->totalPaidTaxExcl);
         $data['shipping'] = self::nonNegative($order->totalShippingTaxIncl);
         $data['valueBasis'] = $basis->value;
+        $data['grossTotal'] = self::nonNegative($order->totalPaidTaxIncl);
+        $data['shippingNet'] = self::nonNegative($order->totalShippingTaxExcl);
+        $data['linePriceBasis'] = $basis->includesTax() ? 'gross' : 'net';
+        $data['taxesIncluded'] = $basis->includesTax();
         if ($order->paymentModule !== '') {
             $data['paymentInfo'] = ['method' => $order->paymentModule];
         }
